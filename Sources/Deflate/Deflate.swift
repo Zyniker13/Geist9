@@ -1,0 +1,52 @@
+import Foundation
+
+/// The stream wrapper to read or write.
+public enum Wrapper: String, CaseIterable, Sendable {
+    /// Raw DEFLATE (RFC 1951), no wrapper.
+    case raw
+    /// zlib wrapper (RFC 1950): 2-byte header, DEFLATE, Adler-32.
+    case zlib
+    /// gzip wrapper (RFC 1952): header, DEFLATE, CRC-32, ISIZE.
+    case gzip
+}
+
+/// One-shot and streaming DEFLATE compression and decompression.
+public enum Deflate {
+
+    /// Decompress a complete stream into its original bytes.
+    ///
+    /// - Parameters:
+    ///   - data: The compressed stream.
+    ///   - wrapper: The wrapper the stream uses.
+    /// - Returns: The decompressed bytes.
+    /// - Throws: `DeflateError` if the stream is malformed or a limit is exceeded.
+    public static func inflate(_ data: [UInt8], wrapper: Wrapper) throws -> [UInt8] {
+        throw DeflateError.notImplemented
+    }
+
+    /// Compress bytes into a complete stream.
+    ///
+    /// - Parameters:
+    ///   - data: The bytes to compress.
+    ///   - level: Compression level, 0 (stored) through 9 (best).
+    ///   - wrapper: The wrapper to write.
+    /// - Returns: The compressed stream.
+    /// - Throws: `DeflateError` if the level is out of range.
+    public static func deflate(_ data: [UInt8], level: Int, wrapper: Wrapper) throws -> [UInt8] {
+        guard (0...9).contains(level) else {
+            throw DeflateError.malformed("level \(level) out of range 0...9")
+        }
+        throw DeflateError.notImplemented
+    }
+}
+
+extension Deflate {
+    /// `Data` overloads.
+    public static func inflate(_ data: Data, wrapper: Wrapper) throws -> Data {
+        try Data(inflate([UInt8](data), wrapper: wrapper))
+    }
+
+    public static func deflate(_ data: Data, level: Int, wrapper: Wrapper) throws -> Data {
+        try Data(deflate([UInt8](data), level: level, wrapper: wrapper))
+    }
+}
