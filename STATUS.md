@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M1 (bit reader, canonical Huffman codes, Adler-32, CRC-32) — done locally, about to push.
-- **Last done:** M0 (skeleton, fixtures, CI) pushed as d396f87. M1 implemented: `BitReader`, `HuffmanCode` (canonical, table keyed by length), `Adler32`, `CRC32`, plus 18 unit tests including the RFC 1951 §3.2.2 example and Adler-32/CRC-32 matching zlib for all 13 fixture inputs.
-- **Next step:** push M1, confirm CI green on both platforms, then start M2 (inflate: stored/fixed/dynamic blocks, length+distance codes, overlapping copies, zlib/gzip wrappers).
+- **Current milestone:** M2 (inflate: stored/fixed/dynamic blocks, length+distance codes, overlapping copies, zlib/gzip wrappers).
+- **Last done:** M1 pushed as 71b7318, CI green on both platforms (run 48646571095). M1 = `BitReader`, `HuffmanCode` (canonical, table keyed by length), `Adler32`, `CRC32`, 18 unit tests including the RFC 1951 §3.2.2 example and Adler-32/CRC-32 matching zlib for all 13 fixture inputs.
+- **Next step:** start M2 — the inflate decoder. Begin with the block structure (stored, fixed, dynamic) and the length/distance code tables, then wire the zlib/gzip wrappers.
 - **Blocked on:** nothing.
 
 ## M1 notes
