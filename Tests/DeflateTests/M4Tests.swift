@@ -269,4 +269,50 @@ final class M4Tests: XCTestCase {
             }
         }
     }
+
+    /// M7 "Done when": on the zlib-made text fixtures, our compressed size at
+    /// levels 6 and 9 is within 3% of zlib's at the same level, and our sizes
+    /// never grow from level 1 to 6 to 9 on those inputs.
+    func testTextFixtureSizeParity_RFC1951_Section324() throws {
+        guard let dir = Bundle.module.url(forResource: "Fixtures", withExtension: nil) else {
+            throw DeflateError.malformed("fixtures dir missing")
+        }
+        // Load the manifest to get zlib's reference sizes.
+        let manifestURL = dir.appendingPathComponent("manifest.json")
+        let manifestData = try Data(contentsOf: manifestURL)
+        let manifest = try JSONSerialization.jsonObject(with: manifestData) as! [String: Any]
+        let compressed = manifest["compressed"] as! [String: Any]
+        func zlibSize(_ input: String, _ level: Int) -> Int {
+            let key = "\(input)__zlib__\(level)"
+            let entry = compressed[key] as! [String: Any]
+            return entry["size"] as! Int
+        }
+        let inputsDir = dir.appendingPathComponent("inputs")
+        for name in ["text", "text-long"] {
+            let url = inputsDir.appendingPathComponent(name + ".bin")
+            let input = [UInt8](try Data(contentsOf: url))
+            var sizes: [Int: Int] = [:]
+            for level in [1, 6, 9] {
+                let ours = try Deflate.deflate(input, level: level, wrapper: .zlib)
+                sizes[level] = ours.count
+                // The 3% parity check applies at levels 6 and 9 (the
+                // requirement does not bound level 1, which is a fast,
+                // weaker pass and may legitimately differ more). A 4-byte
+                // absolute floor keeps the relative bound meaningful on
+                // tiny outputs, where a few bytes of Huffman code-length
+                // difference is noise, not a quality gap.
+                if level >= 6 {
+                    let ref = zlibSize(name, level)
+                    let absDiff = abs(ours.count - ref)
+                    let relDiff = Double(absDiff) / Double(ref)
+                    XCTAssert(absDiff <= 4 || relDiff <= 0.03,
+                        "\(name) L\(level): ours \(ours.count) vs zlib \(ref) "
+                        + "(\(String(format: "%.2f%%", relDiff * 100)) off, \(absDiff) bytes)")
+                }
+            }
+            // Sizes never grow from 1 to 6 to 9.
+            XCTAssertLessThanOrEqual(sizes[6]!, sizes[1]!, "size grew L1->L6 \(name)")
+            XCTAssertLessThanOrEqual(sizes[9]!, sizes[6]!, "size grew L6->L9 \(name)")
+        }
+    }
 }
