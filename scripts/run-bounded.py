@@ -17,6 +17,7 @@ On a timeout it prints the tests that had started but not finished, and
 exits with status 124. Otherwise it exits with the command's status.
 """
 
+import codecs
 import os
 import re
 import signal
@@ -27,6 +28,7 @@ import time
 
 XCTEST_START = re.compile(r"Test Case '(.+?)' started")
 XCTEST_END = re.compile(r"Test Case '(.+?)' (?:passed|failed|skipped)")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 SWIFT_TESTING_START = re.compile(r"^\S+ Test (.+?) started\.\s*$")
 SWIFT_TESTING_END = re.compile(r"^\S+ Test (.+?) (?:passed|failed|skipped)\b")
 
@@ -101,9 +103,24 @@ def main():
     command = sys.argv[2:]
 
     stop_leftovers()
-    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            start_new_session=True)
+    # Give the command a pseudo-terminal when there is one, so test runners
+    # write each line as it happens: through a pipe, macOS XCTest holds all
+    # of its output until the run ends, and a hang would show nothing.
+    try:
+        import pty
+        master, slave = pty.openpty()
+    except (ImportError, OSError):
+        master, slave = None, None
+    if master is not None:
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=slave,
+                                stderr=slave, start_new_session=True)
+        os.close(slave)
+    else:
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                start_new_session=True)
     running = {}
+    seen = []
 
     def on_signal(signum, _frame):
         stop_group(proc)
@@ -112,19 +129,47 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, on_signal)
 
+    def chunks():
+        if master is None:
+            while True:
+                data = proc.stdout.read1(65536)
+                if not data:
+                    return
+                yield data
+        while True:
+            try:
+                data = os.read(master, 65536)
+            except OSError:  # Linux reports EIO once every writer has closed
+                return
+            if not data:
+                return
+            yield data
+
+    def track(line):
+        plain = ANSI.sub("", line)
+        for start, end in ((XCTEST_START, XCTEST_END),
+                           (SWIFT_TESTING_START, SWIFT_TESTING_END)):
+            m = start.search(plain)
+            if m:
+                running[m.group(1)] = time.monotonic()
+                seen.append(True)
+            m = end.search(plain)
+            if m:
+                running.pop(m.group(1), None)
+
     def pump():
-        for raw in proc.stdout:
-            line = raw.decode("utf-8", "replace")
-            sys.stdout.write(line)
+        pending = ""
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        for data in chunks():
+            text = decoder.decode(data).replace("\r\n", "\n")
+            sys.stdout.write(text)
             sys.stdout.flush()
-            for start, end in ((XCTEST_START, XCTEST_END),
-                               (SWIFT_TESTING_START, SWIFT_TESTING_END)):
-                m = start.search(line)
-                if m:
-                    running[m.group(1)] = time.monotonic()
-                m = end.search(line)
-                if m:
-                    running.pop(m.group(1), None)
+            pending += text
+            *lines, pending = pending.split("\n")
+            for line in lines:
+                track(line)
+        if pending:
+            track(pending)
 
     reader = threading.Thread(target=pump, daemon=True)
     reader.start()
@@ -140,12 +185,17 @@ def main():
         for name, started in sorted(running.items(), key=lambda kv: kv[1]):
             print(f"run-bounded: still running after {now - started:.0f} s: {name}",
                   file=sys.stderr)
-        if not running:
-            print("run-bounded: no test had started and not finished "
-                  "(the hang is in the build or between tests)", file=sys.stderr)
+        if not seen:
+            print("run-bounded: no test had started (the hang is in the build, "
+                  "or the runner printed no progress)", file=sys.stderr)
+        elif not running:
+            print("run-bounded: every test that started had finished "
+                  "(the hang is between tests or after them)", file=sys.stderr)
         return 124
     stop_group(proc)
     reader.join(timeout=5)
+    if master is not None:
+        os.close(master)
     return status
 
 
