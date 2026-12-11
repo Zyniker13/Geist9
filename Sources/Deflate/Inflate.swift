@@ -233,7 +233,10 @@ struct Inflate {
         while true {
             let sym = try litLen.decode(&reader)
             if sym < 256 {
-                emit(UInt8(sym))
+                // Inline the literal write to avoid a per-symbol function call.
+                ensureCapacity(pos + 1)
+                buffer.ptr[pos] = UInt8(sym)
+                pos += 1
             } else if sym == 256 {
                 return
             } else {
