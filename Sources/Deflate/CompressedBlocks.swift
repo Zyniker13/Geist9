@@ -32,74 +32,105 @@ enum CompressedBlocks {
     }
 
     /// Emit one block, choosing fixed or dynamic by encoded size.
+    ///
+    /// The winner is decided by an exact analytic bit count (header plus the
+    /// sum of the code lengths over the symbol frequencies, plus the extra
+    /// bits), so only the chosen variant's symbols are ever emitted. This is
+    /// the same comparison the two-encoding approach made on
+    /// `bitCountWritten`, so the output is byte-identical.
     private static func emitBlock(w: inout BitWriter, tokens: [Token], bfinal: Int) {
-        let (litFreq, distFreq) = frequencies(tokens: tokens)
-        let fixed = makeFixed(tokens: tokens, bfinal: bfinal)
-        let dynamic = makeDynamic(tokens: tokens, bfinal: bfinal,
-                                  litFreq: litFreq, distFreq: distFreq)
-        // Keep the smaller encoding (compare total bits, not flushed bytes).
-        if dynamic.bitCountWritten <= fixed.bitCountWritten {
-            w.appendState(from: dynamic)
-        } else {
-            w.appendState(from: fixed)
-        }
-    }
-
-    /// Build a fixed block (RFC 1951 section 3.2.6) as a bit writer.
-    private static func makeFixed(tokens: [Token], bfinal: Int) -> BitWriter {
-        var out = BitWriter()
-        out.writeBits(bfinal, count: 1)
-        out.writeBits(01, count: 2)
-        let litCodes = HuffmanCode.codes(lengths: Inflate.fixedLiteralLengths)
-        let distCodes = HuffmanCode.codes(lengths: Inflate.fixedDistanceLengths)
-        emitSymbols(out: &out, tokens: tokens, litCodes: litCodes,
-                    distCodes: distCodes,
-                    litLengths: Inflate.fixedLiteralLengths,
-                    distLengths: Inflate.fixedDistanceLengths)
-        return out
-    }
-
-    /// Build a dynamic block (RFC 1951 section 3.2.4) as a bit writer.
-    private static func makeDynamic(tokens: [Token], bfinal: Int,
-                            litFreq: [Int], distFreq: [Int]) -> BitWriter {
-        var out = BitWriter()
+        let (litFreq, distFreq, extraBits) = frequencies(tokens: tokens)
         let litLengths = HuffmanBuilder.buildLengthLimited(frequencies: litFreq, maxLen: maxCodeLength)
         var distLengths = HuffmanBuilder.buildLengthLimited(frequencies: distFreq, maxLen: maxCodeLength)
         // A DEFLATE distance code must have at least one symbol (RFC 1951
         // section 3.2.4). When a block has no matches the distance table is
         // all-zero; give symbol 0 a single 1-bit code so the code is valid.
-        // The code is never decoded in such a block, but it must still be a
-        // well-formed Huffman code.
         if !distLengths.contains(where: { $0 > 0 }) {
             distLengths[0] = 1
         }
-        out.writeBits(bfinal, count: 1)
-        out.writeBits(10, count: 2)
-        emitHeader(out: &out, litLengths: litLengths, distLengths: distLengths)
-        let litCodes = HuffmanCode.codes(lengths: litLengths)
-        let distCodes = HuffmanCode.codes(lengths: distLengths)
-        emitSymbols(out: &out, tokens: tokens, litCodes: litCodes,
-                    distCodes: distCodes,
-                    litLengths: litLengths, distLengths: distLengths)
-        return out
+        let fixedBits = 3 + weightedBits(freq: litFreq, lengths: Inflate.fixedLiteralLengths)
+            + weightedBits(freq: distFreq, lengths: Inflate.fixedDistanceLengths) + extraBits
+        let dynamicBits = 3 + headerBits(litLengths: litLengths, distLengths: distLengths)
+            + weightedBits(freq: litFreq, lengths: litLengths)
+            + weightedBits(freq: distFreq, lengths: distLengths) + extraBits
+        if dynamicBits <= fixedBits {
+            var out = BitWriter()
+            out.writeBits(bfinal, count: 1)
+            out.writeBits(10, count: 2)
+            emitHeader(out: &out, litLengths: litLengths, distLengths: distLengths)
+            let litCodes = HuffmanCode.codes(lengths: litLengths)
+            let distCodes = HuffmanCode.codes(lengths: distLengths)
+            emitSymbols(out: &out, tokens: tokens, litCodes: litCodes,
+                        distCodes: distCodes, litLengths: litLengths,
+                        distLengths: distLengths)
+            w.appendState(from: out)
+        } else {
+            var out = BitWriter()
+            out.writeBits(bfinal, count: 1)
+            out.writeBits(01, count: 2)
+            let litCodes = HuffmanCode.codes(lengths: Inflate.fixedLiteralLengths)
+            let distCodes = HuffmanCode.codes(lengths: Inflate.fixedDistanceLengths)
+            emitSymbols(out: &out, tokens: tokens, litCodes: litCodes,
+                        distCodes: distCodes,
+                        litLengths: Inflate.fixedLiteralLengths,
+                        distLengths: Inflate.fixedDistanceLengths)
+            w.appendState(from: out)
+        }
+    }
+
+    /// Sum of `freq[i] * lengths[i]` over the overlapping prefix.
+    private static func weightedBits(freq: [Int], lengths: [Int]) -> Int {
+        var total = 0
+        let count = min(freq.count, lengths.count)
+        for i in 0 ..< count { total += freq[i] * lengths[i] }
+        return total
     }
 
     /// Symbol frequencies for a block. Every compressed block ends with the
     /// end-of-block symbol 256 (RFC 1951 section 3.2.3), so it is counted once.
-    private static func frequencies(tokens: [Token]) -> ([Int], [Int]) {
+    /// Also returns the total number of extra bits the matches carry, so the
+    /// fixed/dynamic size comparison can be done analytically.
+    private static func frequencies(tokens: [Token]) -> ([Int], [Int], Int) {
         var lit = [Int](repeating: 0, count: 288)
         var dist = [Int](repeating: 0, count: 30)
+        var extra = 0
         for t in tokens {
             switch t {
             case .literal(let b):
                 lit[Int(b)] += 1
             case .match(let length, let distance):
-                lit[lengthCode(length)] += 1
-                dist[distanceCode(distance)] += 1
+                let lc = lengthCode(length)
+                let dc = distanceCode(distance)
+                lit[lc] += 1
+                dist[dc] += 1
+                extra += Inflate.lengthBase[lc - 257].1
+                extra += Inflate.distanceBase[dc].1
             }
         }
         lit[256] += 1
-        return (lit, dist)
+        return (lit, dist, extra)
+    }
+
+    /// The exact bit count of the dynamic header (RFC 1951 section 3.2.7),
+    /// mirroring `emitHeader` so the fixed/dynamic choice is exact.
+    private static func headerBits(litLengths: [Int], distLengths: [Int]) -> Int {
+        var hlit = litLengths.count
+        while hlit > 257 && litLengths[hlit - 1] == 0 { hlit -= 1 }
+        var hdist = distLengths.count
+        while hdist > 1 && distLengths[hdist - 1] == 0 { hdist -= 1 }
+        var seq = Array(litLengths[0 ..< hlit])
+        seq.append(contentsOf: distLengths[0 ..< hdist])
+        let plan = rlePlan(seq)
+        let clLengths = codeLengths(plan: plan)
+        var hclen = 4
+        for i in 0 ..< 19 {
+            if clLengths[Inflate.codeLengthOrder[i]] > 0 { hclen = i + 1 }
+        }
+        var bits = 14 + hclen * 3
+        for (sym, _, extraBits) in plan {
+            bits += clLengths[sym] + extraBits
+        }
+        return bits
     }
 
     // MARK: - Dynamic header (RFC 1951 section 3.2.7)
