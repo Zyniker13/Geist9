@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Start with step 1.
-- **Last done:** M7 step 1, honest benchmark numbers. Both sides now report uncompressed MiB/s on byte-identical 3-part data (text / 300-word vocab / xorshift32, seed 0x5EED, verified by SHA-256). 50 MiB release: swift L1 42.7/30.9, L6 33.6/31.9, L9 33.1/31.7 MiB/s (compress/decompress); zlib L1 168/2839, L6 66/2783, L9 63/2661. Size gap L6/L9 +3.72%. Pushed as eced061.
-- **Next step:** M7 step 2, table-driven decoding — replace `HuffmanCode.decode`'s bit-at-a-time dictionary lookup with a 9/10-bit primary table plus second-level tables, and a `BitReader` that refills a 64-bit buffer a word at a time and peeks without consuming. Target: decompression at least 1/15 of zlib.
+- **Last done:** M7 step 2 (in progress). Table-driven 9/10-bit decode (`cbaaade`): `HuffmanCode` now builds a 9-bit primary table plus second-level tables, and `BitReader` refills a 64-bit buffer a word at a time and peeks without consuming. Single-buffer `Inflate` (output is the only buffer; back-refs read its tail, always within the last 32 KB per RFC 1951 §3.2.5), `rev16` bit-reversal table, and an `OutputBuffer` raw-pointer write path with `memcpy` for disjoint copies and prefix-`memcpy`+doubling for overlapping ones (`e3cc0fd`). 45/45 tests, 390/390 fixtures, 0 fuzz crashes of 5000. Release decompress 136.2 MiB/s (standalone probe, 1 MiB); pure decode-loop ceiling 176.4. Bar is ~161.6 (1/15 of zlib's 2424). Pushed as e3cc0fd.
+- **Next step:** M7 step 2, close the decode-loop gap. The decode loop (176.4) is the binding constraint, not the writes (136.2). Pre-reverse the Huffman codes at table-build time so `peekBits` returns raw bits with no per-symbol `reverseBits` (zlib-style). Then re-measure; if still short, profile the `peekBits` refill + `advance` path.
 - **Blocked on:** nothing.
 
 ## M3 notes
@@ -30,3 +30,5 @@
 - 2026-12-11: M5 — benchmark (50 MiB mixed data, levels 1/6/9) next to Python's `zlib` in `docs/PERF.md`; `scripts/bench-zlib.py` + `BenchmarkTests` share the data recipe; `check.sh` runs the quick 1 MiB mode. Pushed as 1c5549c.
 - 2026-12-11: M6 — README API guide with `READMEExampleTests` (examples run against the real API) and `CHANGELOG.md` (0.1.0). Pushed as dc82f66; tag `v0.1.0` on b9394e0, CI green on macos-latest + ubuntu-latest (run 48727112164). All milestones done.
 - 2026-12-11: M7 step 1 — honest benchmark: both sides report uncompressed MiB/s on byte-identical 3-part data (text / 300-word vocab / xorshift32, seed 0x5EED, verified by SHA-256). 50 MiB release: swift L1 42.7/30.9, L6 33.6/31.9, L9 33.1/31.7; zlib L1 168/2839, L6 66/2783, L9 63/2661. Size gap L6/L9 +3.72%. Pushed as eced061.
+- 2026-12-11: M7 step 2a — table-driven decode: 9-bit primary table + second-level tables in `HuffmanCode`; `BitReader` refills a 64-bit buffer a word at a time and peeks without consuming. 45/45 tests, 390/390 fixtures, 0 fuzz crashes. Pushed as cbaaade.
+- 2026-12-11: M7 step 2b — single-buffer `Inflate`, `rev16` reversal table, `OutputBuffer` raw-pointer writes, `memcpy`/prefix-`memcpy` `emitCopy`. Release decompress 136.2 MiB/s (probe); decode-loop ceiling 176.4. 45/45 tests, 390/390 fixtures, 0 fuzz crashes. Pushed as e3cc0fd.
