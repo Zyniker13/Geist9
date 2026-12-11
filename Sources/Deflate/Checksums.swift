@@ -6,13 +6,31 @@
 enum Adler32 {
     static let mod: UInt32 = 65521
 
+    /// Largest block that cannot overflow a 32-bit sum2: the worst-case
+    /// increment is `255 * n * (n + 1) / 2 + (n + 1) * (mod - 1)`, which
+    /// stays below 2^32 - 1 for n = 5552 and overflows at 5553.
+    private static let blockSize = 5552
+
     /// Compute the Adler-32 checksum of `data`.
+    ///
+    /// Accumulates over blocks of up to `blockSize` bytes without a per-byte
+    /// modulo, then reduces `sum1` and `sum2` once per block. Adler-32 is a
+    /// linear recurrence, so reducing at block boundaries yields the same
+    /// residue as reducing after every byte.
     static func checksum(_ data: [UInt8]) -> UInt32 {
         var sum1: UInt32 = 1
         var sum2: UInt32 = 0
-        for byte in data {
-            sum1 = (sum1 + UInt32(byte)) % mod
-            sum2 = (sum2 + sum1) % mod
+        let n = data.count
+        var i = 0
+        while i < n {
+            let block = min(blockSize, n - i)
+            for j in 0..<block {
+                sum1 &+= UInt32(data[i + j])
+                sum2 &+= sum1
+            }
+            sum1 %= mod
+            sum2 %= mod
+            i += block
         }
         return (sum2 << 16) | sum1
     }
@@ -25,9 +43,17 @@ enum Adler32 {
     static func update(_ state: UInt32, _ data: [UInt8]) -> UInt32 {
         var sum1 = state & 0xFFFF
         var sum2 = state >> 16
-        for byte in data {
-            sum1 = (sum1 + UInt32(byte)) % mod
-            sum2 = (sum2 + sum1) % mod
+        let n = data.count
+        var i = 0
+        while i < n {
+            let block = min(blockSize, n - i)
+            for j in 0..<block {
+                sum1 &+= UInt32(data[i + j])
+                sum2 &+= sum1
+            }
+            sum1 %= mod
+            sum2 %= mod
+            i += block
         }
         return (sum2 << 16) | sum1
     }
