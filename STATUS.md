@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Start with step 1.
-- **Last done:** M6. README API guide (installation, API reference, worked examples) with `READMEExampleTests` running the examples against the real API; `CHANGELOG.md` with the 0.1.0 entry. Tag `v0.1.0` on b9394e0, CI green (run 48727112164, macos-latest + ubuntu-latest).
-- **Next step:** M7 step 1, honest benchmark numbers — recipe now 3-part (text / 300-word vocab / xorshift32), both sides report uncompressed MiB/s, byte-identical data verified by hash. Full check running; commit + push after it is green.
+- **Last done:** M7 step 1, honest benchmark numbers. Both sides now report uncompressed MiB/s on byte-identical 3-part data (text / 300-word vocab / xorshift32, seed 0x5EED, verified by SHA-256). 50 MiB release: swift L1 42.7/30.9, L6 33.6/31.9, L9 33.1/31.7 MiB/s (compress/decompress); zlib L1 168/2839, L6 66/2783, L9 63/2661. Size gap L6/L9 +3.72%. Pushed as eced061.
+- **Next step:** M7 step 2, table-driven decoding — replace `HuffmanCode.decode`'s bit-at-a-time dictionary lookup with a 9/10-bit primary table plus second-level tables, and a `BitReader` that refills a 64-bit buffer a word at a time and peeks without consuming. Target: decompression at least 1/15 of zlib.
 - **Blocked on:** nothing.
 
 ## M3 notes
@@ -29,3 +29,4 @@
 - 2026-12-11: M4 complete — level-6 size gap closed to 5.0% (text) / 0% (text-long); two round-trip oracles (10,000 seeded inputs; all fixtures × 10 levels × 3 wrappers) pass after fixing two encoder bugs (bit-by-bit `appendState` continuation; empty distance table gets a 1-bit code). Committed encoder-output sample decoded by Python's `zlib` in `gen-fixtures.py --verify`. Pushed as 70679ec.
 - 2026-12-11: M5 — benchmark (50 MiB mixed data, levels 1/6/9) next to Python's `zlib` in `docs/PERF.md`; `scripts/bench-zlib.py` + `BenchmarkTests` share the data recipe; `check.sh` runs the quick 1 MiB mode. Pushed as 1c5549c.
 - 2026-12-11: M6 — README API guide with `READMEExampleTests` (examples run against the real API) and `CHANGELOG.md` (0.1.0). Pushed as dc82f66; tag `v0.1.0` on b9394e0, CI green on macos-latest + ubuntu-latest (run 48727112164). All milestones done.
+- 2026-12-11: M7 step 1 — honest benchmark: both sides report uncompressed MiB/s on byte-identical 3-part data (text / 300-word vocab / xorshift32, seed 0x5EED, verified by SHA-256). 50 MiB release: swift L1 42.7/30.9, L6 33.6/31.9, L9 33.1/31.7; zlib L1 168/2839, L6 66/2783, L9 63/2661. Size gap L6/L9 +3.72%. Pushed as eced061.
