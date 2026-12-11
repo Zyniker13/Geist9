@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M6 done — `v0.1.0` tagged and pushed on a commit whose CI is green on both platforms.
+- **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Start with step 1.
 - **Last done:** M6. README API guide (installation, API reference, worked examples) with `READMEExampleTests` running the examples against the real API; `CHANGELOG.md` with the 0.1.0 entry. Tag `v0.1.0` on b9394e0, CI green (run 48727112164, macos-latest + ubuntu-latest).
-- **Next step:** none — all milestones complete.
+- **Next step:** M7 step 1, honest benchmark numbers.
 - **Blocked on:** nothing.
 
 ## M3 notes
@@ -12,11 +12,11 @@
 - Checksums (Adler-32, CRC-32) accumulate per fed chunk; the trailer is validated only after the output of the completing feed has been drained, so the CRC/Adler are current.
 - Reserved length codes 286/287 (RFC 1951 §3.2.5 defines lengths only for 257–285) are rejected with `invalid length code N` in both decoders; a corrupted fixed-Huffman stream that decodes one of them is an error, not a crash.
 - `bad-streams.json` now has 21 cases (added `reserved-length-code`).
-- `Deflate.deflate` now dispatches to `DeflateEncoder` (level 0 stored; levels 1–9 stubbed).
+- `Deflate.deflate` now dispatches to `DeflateEncoder` (level 0 stored; levels 1–9 were stubbed at M3 and filled in at M4).
 
 ## Needs the Maintainer
 
-- Move to BITS-Freeware.
+- Nothing until M7 is done.
 
 ## Log
 
