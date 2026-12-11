@@ -2,7 +2,7 @@
 
 - **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Start with step 1.
 - **Last done:** M6. README API guide (installation, API reference, worked examples) with `READMEExampleTests` running the examples against the real API; `CHANGELOG.md` with the 0.1.0 entry. Tag `v0.1.0` on b9394e0, CI green (run 48727112164, macos-latest + ubuntu-latest).
-- **Next step:** M7 step 1, honest benchmark numbers.
+- **Next step:** M7 step 1, honest benchmark numbers — recipe now 3-part (text / 300-word vocab / xorshift32), both sides report uncompressed MiB/s, byte-identical data verified by hash. Full check running; commit + push after it is green.
 - **Blocked on:** nothing.
 
 ## M3 notes
