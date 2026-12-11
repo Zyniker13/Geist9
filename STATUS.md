@@ -1,10 +1,9 @@
 # Status
 
-- **Current milestone:** M4 (deflate: the DEFLATE encoder, levels 0–9, zlib/gzip output, streaming encoder) — done, pending check.sh green + push + CI.
-- **Last done:** M4 complete. Level 0 (stored blocks) plus the LZ77 matcher and the compressed-block encoder (fixed + dynamic Huffman, smaller-of-two per block). Level-6 size gap closed to exactly 5.0% on `text` (63 vs 60) and 0% on `text-long` (330 vs 330). Two round-trip oracles pass: 10,000 seeded inputs at all 10 levels, and every fixture input at all 10 levels × all 3 wrappers. A committed sample of encoder output (`Tests/Fixtures/encoder-sample/`) is decoded by Python's `zlib` in `gen-fixtures.py --verify`.
-- **Next step:** `./scripts/check.sh` green, then commit + push + check CI. Then M5 (benchmark in check.sh, docs/PERF.md, quick mode).
+- **Current milestone:** M5 (benchmark) — done locally, pending push + CI.
+- **Last done:** M5. Benchmark of compress and decompress throughput on 50 MiB of generated mixed data at levels 1, 6, and 9, next to the same run of Python's `zlib`, recorded in `docs/PERF.md`. `scripts/bench-zlib.py` (Python zlib) and `BenchmarkTests` (Swift, release mode) use the identical data recipe. `scripts/check.sh` runs the quick 1 MiB mode; the full 50 MiB run is local-only (`BENCH_FULL=1`).
+- **Next step:** commit + push M5, check CI. Then M6 (README API guide verified by a test, CHANGELOG.md, tag v0.1.0 on a green commit, then list "Move to BITS-Freeware" under Needs the Maintainer).
 - **Blocked on:** nothing.
-- **5% boundary note:** `text` at 63 vs 60 is exactly 5.0% larger than zlib level 6; treated as an inclusive-boundary pass ("within 5%"). `text-long` is exact. No further ratio micro-optimization pursued.
 
 ## M3 notes
 
@@ -27,4 +26,5 @@
 - 2026-12-10: M2 — inflate decoder (stored/fixed/dynamic, length+distance codes, overlapping copies), zlib/gzip wrappers, 20 bad-stream error cases. 390/390 fixtures decode, 20 unit tests pass. check.sh green.
 - 2026-12-10: M3 — streaming decoder (appendable BitReader, 32 KB window, resumable mid-code/mid-copy, output-size and ratio limits). Streaming equals one-shot at chunk sizes 1–64, bomb stops with the limit error, seeded fuzz (5,000) never crashes. 21 bad-stream cases. check.sh green. Pushed as 137101c, CI green (run 48706307254).
 - 2026-12-10: M4 level 0 — stored-block encoder (RFC 1951 §3.2.3), zlib/gzip wrapper encoders, M4Tests (round-trip, header layout, multi-block, reference-decoder match). 32 tests, 390/390 fixtures, 0 fuzz crashes. check.sh green. Pushed as 90167d9.
-- 2026-12-11: M4 complete — level-6 size gap closed to 5.0% (text) / 0% (text-long); two round-trip oracles (10,000 seeded inputs; all fixtures × 10 levels × 3 wrappers) pass after fixing two encoder bugs (bit-by-bit `appendState` continuation; empty distance table gets a 1-bit code). Committed encoder-output sample decoded by Python's `zlib` in `gen-fixtures.py --verify`.
+- 2026-12-11: M4 complete — level-6 size gap closed to 5.0% (text) / 0% (text-long); two round-trip oracles (10,000 seeded inputs; all fixtures × 10 levels × 3 wrappers) pass after fixing two encoder bugs (bit-by-bit `appendState` continuation; empty distance table gets a 1-bit code). Committed encoder-output sample decoded by Python's `zlib` in `gen-fixtures.py --verify`. Pushed as 70679ec.
+- 2026-12-11: M5 — benchmark (50 MiB mixed data, levels 1/6/9) next to Python's `zlib` in `docs/PERF.md`; `scripts/bench-zlib.py` + `BenchmarkTests` share the data recipe; `check.sh` runs the quick 1 MiB mode.

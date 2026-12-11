@@ -4,3 +4,6 @@ set -eu
 cd "$(dirname "$0")/.."
 swift build
 swift test
+# Quick benchmark (1 MiB) so CI records throughput; the full 50 MiB run is
+# local-only (BENCH_FULL=1). See docs/PERF.md.
+BENCH_QUICK=1 swift test --filter BenchmarkTests
