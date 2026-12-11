@@ -1,5 +1,34 @@
 import Foundation
 
+/// Owns the raw output buffer so a `Copyable` struct can hold a pointer
+/// that is freed exactly once.
+private final class OutputBuffer {
+    var ptr: UnsafeMutablePointer<UInt8>
+    var capacity: Int
+
+    init(capacity: Int) {
+        self.capacity = capacity
+        self.ptr = .allocate(capacity: capacity)
+    }
+
+    deinit {
+        ptr.deallocate()
+    }
+
+    /// Grow the buffer so it can hold at least `needed` bytes, preserving
+    /// the first `written` bytes already written.
+    func ensure(_ needed: Int, written: Int) {
+        guard needed > capacity else { return }
+        var cap = capacity
+        while cap < needed { cap *= 2 }
+        let newPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: cap)
+        newPtr.update(from: ptr, count: written)
+        ptr.deallocate()
+        ptr = newPtr
+        capacity = cap
+    }
+}
+
 /// A raw DEFLATE (RFC 1951) block decoder.
 ///
 /// Decodes stored, fixed-Huffman, and dynamic-Huffman blocks, including
@@ -14,19 +43,21 @@ struct Inflate {
     static let windowSize = 32768
 
     private var reader: BitReader
-    private var window: [UInt8]
-    private var windowPos: Int
-    private var totalOutput: Int
-    private var output: [UInt8]
+    /// The raw output buffer, written through a pointer to avoid the per-byte
+    /// bounds check that a `[UInt8]` subscript would impose.
+    private var buffer: OutputBuffer
+    /// Number of output bytes written so far.
+    private var pos = 0
     private var endOfStream = false
 
     init(_ bytes: [UInt8]) {
         self.reader = BitReader(bytes)
-        self.window = [UInt8](repeating: 0, count: Self.windowSize)
-        self.windowPos = 0
-        self.totalOutput = 0
-        self.output = []
-        self.output.reserveCapacity(1024)
+        self.buffer = OutputBuffer(capacity: 1 << 20)
+    }
+
+    /// Ensure the output buffer has room for at least `needed` bytes.
+    private mutating func ensureCapacity(_ needed: Int) {
+        buffer.ensure(needed, written: pos)
     }
 
     /// Decode the whole stream and return the output bytes.
@@ -34,7 +65,7 @@ struct Inflate {
         while !endOfStream {
             try decodeBlock()
         }
-        return drainAll()
+        return Array(UnsafeBufferPointer(start: buffer.ptr, count: pos))
     }
 
     /// Decode a complete raw DEFLATE stream.
@@ -55,18 +86,11 @@ struct Inflate {
         reader.bytesConsumed
     }
 
-    /// Write a single byte to the window and advance.
+    /// Write a single byte to the output.
     private mutating func emit(_ byte: UInt8) {
-        window[windowPos] = byte
-        windowPos += 1
-        if windowPos == Self.windowSize { windowPos = 0 }
-        totalOutput += 1
-        output.append(byte)
-    }
-
-    /// Return all output bytes (for one-shot decoding).
-    private func drainAll() -> [UInt8] {
-        return output
+        ensureCapacity(pos + 1)
+        buffer.ptr[pos] = byte
+        pos += 1
     }
 
     private mutating func decodeBlock() throws {
@@ -243,15 +267,33 @@ struct Inflate {
             }
             distance += Int(try reader.readBitsLSB(extraDistBits))
         }
-        guard distance <= totalOutput else {
+        guard distance <= pos else {
             throw DeflateError.malformed("distance \(distance) exceeds output so far")
         }
-        // Copy byte by byte so overlapping copies work.
-        let start = (totalOutput - distance) % Self.windowSize
-        for j in 0..<len {
-            let src = (start + j) % Self.windowSize
-            emit(window[src])
+        ensureCapacity(pos + len)
+        let src = pos - distance
+        let base = buffer.ptr
+        if distance >= len {
+            // Non-overlapping match: the source range [src, src+len) is
+            // entirely before pos, so a bulk memcpy is safe and fast.
+            memcpy(base + pos, base + src, len)
+            pos += len
+        } else {
+            // Overlapping match: copy the non-overlapping prefix (distance
+            // bytes) with memcpy, then the remainder is a pure doubling copy
+            // where each source byte is already in place.
+            memcpy(base + pos, base + src, distance)
+            var d = pos + distance
+            var s = pos
+            let rem = len - distance
+            for _ in 0..<rem {
+                base[d] = base[s]
+                d += 1
+                s += 1
+            }
+            pos += len
         }
+
     }
 
     // MARK: - Fixed code tables (RFC 1951 section 3.2.6)

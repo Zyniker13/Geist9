@@ -207,14 +207,33 @@ struct BitReader {
         bufCount = 0
     }
 
-    /// Reverse the low `count` bits of `value`.
-    private static func reverseBits(_ value: UInt64, _ count: Int) -> UInt64 {
-        var v = value
-        var r: UInt64 = 0
-        for _ in 0..<count {
-            r = (r << 1) | (v & 1)
-            v >>= 1
+    /// Reverse the low `count` bits of `value` using a 16-bit lookup table.
+    /// `count` must be 0...16.
+    private static let rev16: [UInt16] = {
+        var t = [UInt16](repeating: 0, count: 65536)
+        for i in 0..<65536 {
+            var v = UInt16(i)
+            var r: UInt16 = 0
+            for _ in 0..<16 {
+                r = (r << 1) | (v & 1)
+                v >>= 1
+            }
+            t[i] = r
         }
-        return r
+        return t
+    }()
+
+    private static func reverseBits(_ value: UInt64, _ count: Int) -> UInt64 {
+        if count <= 16 {
+            return UInt64(rev16[Int(value & 0xFFFF)]) >> UInt64(16 - count)
+        } else {
+            // value has `count` significant bits (17...32). Split into the
+            // low 16 and the high (count-16). Reversing `count` bits puts the
+            // reversed high bits in the low positions and the reversed low
+            // bits in the high positions.
+            let lo = rev16[Int(value & 0xFFFF)]
+            let hi = rev16[Int((value >> 16) & 0xFFFF)]
+            return (UInt64(lo) << UInt64(count - 16)) | (UInt64(hi) >> UInt64(32 - count))
+        }
     }
 }
