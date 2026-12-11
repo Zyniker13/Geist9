@@ -204,29 +204,39 @@ enum CompressedBlocks {
 
     // MARK: - Code tables
 
-    /// Length code for a match length 3...258 (symbol 257...285).
-    private static func lengthCode(_ length: Int) -> Int {
+    /// O(1) length-code lookup: index 0...258 maps a match length to its
+    /// symbol 257...285 (RFC 1951 section 3.2.5). Built once from the same
+    /// base/extra table the decoder uses, so it agrees with it exactly.
+    private static let lengthCodeTable: [Int] = {
+        var t = [Int](repeating: 0, count: 259)
         for i in 0 ..< Inflate.lengthBase.count {
             let (base, extra) = Inflate.lengthBase[i]
-            if extra == 0 && base == length { return 257 + i }
-            if extra > 0 {
-                let next = i + 1 < Inflate.lengthBase.count ? Inflate.lengthBase[i + 1].0 : 259
-                if length >= base && length < next { return 257 + i }
-            }
+            let next = i + 1 < Inflate.lengthBase.count ? Inflate.lengthBase[i + 1].0 : 259
+            for l in base ..< next { t[l] = 257 + i }
         }
-        return 285
+        return t
+    }()
+
+    /// O(1) distance-code lookup: index 1...32768 maps a distance to its
+    /// symbol 0...29 (RFC 1951 section 3.2.5). Built once from the same
+    /// base/extra table the decoder uses, so it agrees with it exactly.
+    private static let distanceCodeTable: [Int] = {
+        var t = [Int](repeating: 0, count: 32769)
+        for i in 0 ..< Inflate.distanceBase.count {
+            let (base, extra) = Inflate.distanceBase[i]
+            let next = i + 1 < Inflate.distanceBase.count ? Inflate.distanceBase[i + 1].0 : 32769
+            for d in base ..< next { t[d] = i }
+        }
+        return t
+    }()
+
+    /// Length code for a match length 3...258 (symbol 257...285).
+    private static func lengthCode(_ length: Int) -> Int {
+        return lengthCodeTable[length]
     }
 
     /// Distance code for a distance 1...32768 (symbol 0...29).
     private static func distanceCode(_ distance: Int) -> Int {
-        for i in 0 ..< Inflate.distanceBase.count {
-            let (base, extra) = Inflate.distanceBase[i]
-            if extra == 0 && base == distance { return i }
-            if extra > 0 {
-                let next = i + 1 < Inflate.distanceBase.count ? Inflate.distanceBase[i + 1].0 : 32769
-                if distance >= base && distance < next { return i }
-            }
-        }
-        return 29
+        return distanceCodeTable[distance]
     }
 }
