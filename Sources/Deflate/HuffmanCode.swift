@@ -4,13 +4,32 @@ import Foundation
 /// (RFC 1951 section 3.2.2).
 ///
 /// `codeLengths[symbol]` is the code length for that symbol (0 means the
-/// symbol is unused). The table maps each (length, code) pair to its symbol.
+/// symbol is unused). Decoding is table-driven: a primary table indexed by
+/// the first `primaryWidth` bits holds either the symbol (for codes no longer
+/// than `primaryWidth`) or a pointer to a second-level table (for longer
+/// codes). Every bit-extension of a code is filled in its table, so a decode
+/// is one or two peeks and one advance.
 struct HuffmanCode {
-    /// Maps (code length, code value) to the symbol it decodes to.
-    ///
-    /// Keyed by length so that a code value that is a prefix of a longer code
-    /// is not mistaken for the longer code.
-    private let table: [Int: [UInt32: Int]]
+    /// A primary-table entry: either a decoded symbol (with its code length)
+    /// or a pointer to a second-level table.
+    private enum Entry {
+        case symbol(Int, length: Int)
+        case table(Int)
+    }
+
+    /// Primary table, indexed by the first `primaryWidth` bits of the code.
+    private let primary: [Entry]
+    /// Second-level tables, indexed by the bits after the first
+    /// `primaryWidth`. Each entry is the symbol, or -1 if unused.
+    private let secondary: [[Int]]
+    /// Width (in bits) of each second-level table, i.e. the number of bits
+    /// to peek to index it.
+    private let secondaryWidths: [Int]
+    /// Code length per symbol, for recovering the length of a second-level
+    /// code.
+    private let symbolLengths: [Int]
+    /// Number of bits the primary table is indexed by.
+    private let primaryWidth: Int
     /// The longest code length in the table.
     let maxLength: Int
     /// The number of symbols that have a nonzero code length.
@@ -42,11 +61,18 @@ struct HuffmanCode {
             guard count[1] == 1 else {
                 throw DeflateError.malformed("single-symbol Huffman code must have length 1")
             }
-            var t: [Int: [UInt32: Int]] = [:]
+            // The only valid code is 0 (one bit). Index 0 decodes it; index 1
+            // (code 1) is invalid. A 0-width second-level table makes the
+            // decode throw "invalid Huffman code" without peeking extra bits.
+            var p = [Entry](repeating: .table(0), count: 2)
             for (s, len) in codeLengths.enumerated() where len > 0 {
-                t[1, default: [:]][0] = s
+                p[0] = .symbol(s, length: 1)
             }
-            table = t
+            primary = p
+            secondary = [[-1]]
+            secondaryWidths = [0]
+            symbolLengths = codeLengths
+            primaryWidth = 1
             maxLength = 1
             symbolCount = 1
             return
@@ -75,16 +101,56 @@ struct HuffmanCode {
             prevLen = len
         }
 
-        // Assign codes to symbols in order. Symbols of a given length get
-        // codes starting from that length's first code.
-        var t: [Int: [UInt32: Int]] = [:]
+        // The primary table holds every code of length <= primaryWidth;
+        // longer codes go to second-level tables. A width of 9 covers the
+        // common case (fixed codes are at most 8 bits) with no second level.
+        let width = min(maxLen, 9)
+        var p = [Entry](repeating: .table(0), count: 1 << width)
+        var sec: [[Int]] = []
+        var secW = [Int]()
         var nextCode = firstCode
         for (s, len) in codeLengths.enumerated() where len > 0 {
             let c = nextCode[len]
-            t[len, default: [:]][UInt32(c)] = s
             nextCode[len] = c + 1
+            if len <= width {
+                // Fill every bit-extension of this code in the primary table.
+                let base = c << (width - len)
+                let span = 1 << (width - len)
+                for i in 0..<span {
+                    p[base + i] = .symbol(s, length: len)
+                }
+            } else {
+                // The code is longer than the primary width. The first
+                // `width` bits (the high bits of the code) index the primary
+                // table; the remaining `len - width` bits index the
+                // second-level table.
+                let hi = c >> (len - width)
+                let lo = c & ((1 << (len - width)) - 1)
+                while sec.count <= hi {
+                    sec.append([Int](repeating: -1, count: 0))
+                    secW.append(0)
+                }
+                let w = len - width
+                if secW[hi] < w {
+                    secW[hi] = w
+                    sec[hi].append(contentsOf: [Int](repeating: -1, count: (1 << w) - sec[hi].count))
+                }
+                // Fill every bit-extension of this code's low bits within the
+                // second-level table (which is `secW[hi]` bits wide).
+                let ext = secW[hi] - (len - width)
+                let base = lo << ext
+                let span = 1 << ext
+                for i in 0..<span {
+                    sec[hi][base + i] = s
+                }
+                p[hi] = .table(hi)
+            }
         }
-        table = t
+        primary = p
+        secondary = sec
+        secondaryWidths = secW
+        symbolLengths = codeLengths
+        primaryWidth = width
         maxLength = maxLen
         symbolCount = used
     }
@@ -95,18 +161,67 @@ struct HuffmanCode {
     /// - Throws: `DeflateError.malformed` if the bit stream does not contain a
     ///   valid code.
     func decode(_ reader: inout BitReader) throws -> Int {
-        var code: UInt32 = 0
-        for len in 1...maxLength {
-            guard reader.hasBits(1) else {
+        // Peek up to the primary width. Near the end of a stream the last
+        // code may be shorter than the primary width with only padding bits
+        // after it, so there may be fewer than primaryWidth bits left. Peek
+        // only what is available and left-shift the index to full width:
+        // every bit-extension of a short code maps to the same primary-table
+        // entry, so the base of its span is the right index. A short stream
+        // throws "ran out of bits in Huffman code" before any bit is
+        // consumed; the streaming decoder rewinds to that position and
+        // retries on the next feed.
+        let avail = min(primaryWidth, reader.bitsRemaining)
+        let v: UInt32
+        do {
+            v = try reader.peekBits(avail)
+        } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
+            throw DeflateError.malformed("ran out of bits in Huffman code")
+        }
+        let idx = Int(v) << (primaryWidth - avail)
+        switch primary[idx] {
+        case let .symbol(symbol, length):
+            do {
+                try reader.advance(length)
+            } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
                 throw DeflateError.malformed("ran out of bits in Huffman code")
             }
-            let bit = try reader.readBits(1)
-            code = (code << 1) | bit
-            if let symbol = table[len]?[code] {
-                return symbol
+            return symbol
+        case let .table(index):
+            // The code is longer than the primary width. The secondary table
+            // is `secW` bits wide and is indexed by the bits after the
+            // primary prefix, left-aligned to `secW` bits. Peek the full
+            // code width (primary + secondary) and take the bottom secW bits.
+            // Same end-of-stream rule: peek only what is left.
+            guard index < secondaryWidths.count else {
+                throw DeflateError.malformed("invalid Huffman code")
             }
+            let secW = secondaryWidths[index]
+            let totalW = avail + secW
+            let availTotal = min(totalW, reader.bitsRemaining)
+            let full: UInt32
+            do {
+                full = try reader.peekBits(availTotal)
+            } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
+                throw DeflateError.malformed("ran out of bits in Huffman code")
+            }
+            // The secondary offset is the bottom secW bits of the peeked
+            // value, which is the code's secondary part left-aligned to
+            // secW bits (the table's width).
+            let offset = Int(full) & ((1 << secW) - 1)
+            guard offset < secondary[index].count else {
+                throw DeflateError.malformed("invalid Huffman code")
+            }
+            let symbol = secondary[index][offset]
+            if symbol < 0 {
+                throw DeflateError.malformed("invalid Huffman code")
+            }
+            do {
+                try reader.advance(symbolLengths[symbol])
+            } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
+                throw DeflateError.malformed("ran out of bits in Huffman code")
+            }
+            return symbol
         }
-        throw DeflateError.malformed("invalid Huffman code")
     }
 
     /// Canonical code values per symbol, matching the decoder's assignment.

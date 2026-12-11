@@ -4,15 +4,24 @@
 /// Bits are consumed from the low bit of each byte upward. A stream of bytes
 /// is a sequence of 8-bit groups; the first bit read is bit 0 of the first
 /// byte.
+///
+/// The reader keeps a 64-bit lookahead buffer so that Huffman decoding can
+/// peek at a whole code at once instead of reading one bit at a time. The
+/// buffer holds the bits starting at the current position: bit 0 of the
+/// buffer is the next bit to read. The absolute bit offset (`bitPos`) is the
+/// source of truth and is what `rewindTo` restores.
 struct BitReader {
     private var bytes: [UInt8]
-    private var byteIndex: Int
-    private var bitInByte: Int   // 0..<8, the next bit to read
+    /// Absolute bit offset of the next bit to read (source of truth).
+    private var bitPos: Int
+    /// Lookahead bits, least-significant first: bit 0 is the next bit to read.
+    private var buf: UInt64 = 0
+    /// How many valid bits are in `buf` (bits 0..<bufCount).
+    private var bufCount: Int = 0
 
     init(_ bytes: [UInt8] = []) {
         self.bytes = bytes
-        self.byteIndex = 0
-        self.bitInByte = 0
+        self.bitPos = 0
     }
 
     /// Append more input bytes (for streaming).
@@ -22,12 +31,44 @@ struct BitReader {
 
     /// The number of bits remaining that can still be read.
     var bitsRemaining: Int {
-        bytes.count * 8 - (byteIndex * 8 + bitInByte)
+        bytes.count * 8 - bitPos
     }
 
     /// Whether there are at least `count` bits left to read.
     func hasBits(_ count: Int) -> Bool {
         bitsRemaining >= count
+    }
+
+    /// Load more bits into the lookahead buffer until it holds at least
+    /// `count` bits (or the input runs out).
+    ///
+    /// Each pass loads the rest of one byte, so the buffer always gains at
+    /// least one bit per pass while input remains; the loop terminates in at
+    /// most `count` passes.
+    private mutating func ensure(_ count: Int) {
+        while bufCount < count {
+            let loadPos = bitPos + bufCount
+            let byteIdx = loadPos / 8
+            if byteIdx >= bytes.count { break }
+            let bitOff = loadPos % 8
+            let take = min(8 - bitOff, 64 - bufCount)
+            let value = UInt64(bytes[byteIdx]) >> UInt64(bitOff)
+            buf |= value << UInt64(bufCount)
+            bufCount += take
+        }
+    }
+
+    /// Consume `count` bits from the lookahead buffer without reading them.
+    ///
+    /// - Throws: `DeflateError.malformed` if fewer than `count` bits remain.
+    mutating func advance(_ count: Int) throws {
+        guard hasBits(count) else {
+            throw DeflateError.malformed("ran out of bits")
+        }
+        ensure(count)
+        buf >>= UInt64(count)
+        bufCount -= count
+        bitPos += count
     }
 
     /// Read `count` bits, least-significant first, and return them as an
@@ -39,17 +80,13 @@ struct BitReader {
         guard hasBits(count) else {
             throw DeflateError.malformed("ran out of bits")
         }
-        var value: UInt32 = 0
-        for _ in 0..<count {
-            let bit = (bytes[byteIndex] >> bitInByte) & 1
-            value = (value << 1) | UInt32(bit)
-            bitInByte += 1
-            if bitInByte == 8 {
-                bitInByte = 0
-                byteIndex += 1
-            }
-        }
-        return value
+        ensure(count)
+        let raw = buf & ((UInt64(1) << UInt64(count)) - 1)
+        let value = Self.reverseBits(raw, count)
+        buf >>= UInt64(count)
+        bufCount -= count
+        bitPos += count
+        return UInt32(value)
     }
 
     /// Read `count` bits and return them as an integer where the first bit
@@ -61,24 +98,44 @@ struct BitReader {
         guard hasBits(count) else {
             throw DeflateError.malformed("ran out of bits")
         }
-        var value: UInt32 = 0
-        for i in 0..<count {
-            let bit = (bytes[byteIndex] >> bitInByte) & 1
-            value |= UInt32(bit) << i
-            bitInByte += 1
-            if bitInByte == 8 {
-                bitInByte = 0
-                byteIndex += 1
-            }
+        ensure(count)
+        let value = buf & ((UInt64(1) << UInt64(count)) - 1)
+        buf >>= UInt64(count)
+        bufCount -= count
+        bitPos += count
+        return UInt32(value)
+    }
+
+    /// Peek at the next `count` bits without consuming them, returned
+    /// most-significant first (the first bit read is the most significant bit
+    /// of the result), matching the convention canonical Huffman codes use.
+    ///
+    /// - Throws: `DeflateError.malformed` if fewer than `count` bits remain.
+    func peekBits(_ count: Int) throws -> UInt32 {
+        guard hasBits(count) else {
+            throw DeflateError.malformed("ran out of bits")
         }
-        return value
+        var buf = self.buf
+        var bufCount = self.bufCount
+        while bufCount < count {
+            let loadPos = bitPos + bufCount
+            let byteIdx = loadPos / 8
+            if byteIdx >= bytes.count { break }
+            let bitOff = loadPos % 8
+            let take = min(8 - bitOff, 64 - bufCount)
+            let value = UInt64(bytes[byteIdx]) >> UInt64(bitOff)
+            buf |= value << UInt64(bufCount)
+            bufCount += take
+        }
+        let raw = buf & ((UInt64(1) << UInt64(count)) - 1)
+        return UInt32(Self.reverseBits(raw, count))
     }
 
     /// Align the reader to the next byte boundary.
     mutating func alignToByte() {
-        if bitInByte != 0 {
-            bitInByte = 0
-            byteIndex += 1
+        let rem = bitPos % 8
+        if rem != 0 {
+            try? advance(8 - rem)
         }
     }
 
@@ -88,38 +145,39 @@ struct BitReader {
     /// variable-length code when the input runs out mid-code, so the next
     /// feed retries from the same position.
     mutating func rewind(_ count: Int) {
-        var pos = byteIndex * 8 + bitInByte
-        pos -= count
-        if pos < 0 { pos = 0 }
-        byteIndex = pos / 8
-        bitInByte = pos % 8
+        let pos = bitPos - count
+        if pos < 0 { return }
+        bitPos = pos
+        buf = 0
+        bufCount = 0
     }
 
     /// The absolute bit offset of the current read position.
-    var bitPosition: Int { byteIndex * 8 + bitInByte }
+    var bitPosition: Int { bitPos }
 
     /// Move the read position to an absolute bit offset.
     mutating func rewindTo(_ position: Int) {
         let pos = max(0, position)
-        byteIndex = pos / 8
-        bitInByte = pos % 8
+        bitPos = pos
+        buf = 0
+        bufCount = 0
     }
 
     /// The number of input bytes consumed so far (whole bytes).
     var bytesConsumed: Int {
-        byteIndex + (bitInByte == 0 ? 0 : 1)
+        (bitPos + 7) / 8
     }
 
     /// The number of whole bytes remaining from the current byte position.
     /// Only meaningful when aligned to a byte boundary.
     var bytesRemaining: Int {
-        bytes.count - byteIndex
+        bytes.count - bitPos / 8
     }
 
     /// The bytes from the next byte boundary to the end (for extracting
     /// trailer data after the DEFLATE stream ends).
     var remainingBytes: [UInt8] {
-        let start = byteIndex + (bitInByte == 0 ? 0 : 1)
+        let start = (bitPos + 7) / 8
         guard start <= bytes.count else { return [] }
         return Array(bytes[start...])
     }
@@ -129,7 +187,7 @@ struct BitReader {
     ///
     /// - Throws: `DeflateError.malformed` if the offset is past the end.
     func peekByte(_ offset: Int) throws -> UInt8 {
-        let idx = byteIndex + offset
+        let idx = bitPos / 8 + offset
         guard idx >= 0, idx < bytes.count else {
             throw DeflateError.malformed("peek past end of input")
         }
@@ -140,10 +198,23 @@ struct BitReader {
     ///
     /// - Throws: `DeflateError.malformed` if the skip would go past the end.
     mutating func skipBytes(_ count: Int) throws {
-        let idx = byteIndex + count
+        let idx = bitPos / 8 + count
         guard idx >= 0, idx <= bytes.count else {
             throw DeflateError.malformed("skip past end of input")
         }
-        byteIndex = idx
+        bitPos = idx * 8
+        buf = 0
+        bufCount = 0
+    }
+
+    /// Reverse the low `count` bits of `value`.
+    private static func reverseBits(_ value: UInt64, _ count: Int) -> UInt64 {
+        var v = value
+        var r: UInt64 = 0
+        for _ in 0..<count {
+            r = (r << 1) | (v & 1)
+            v >>= 1
+        }
+        return r
     }
 }
