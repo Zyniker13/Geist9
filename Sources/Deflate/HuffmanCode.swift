@@ -170,10 +170,14 @@ struct HuffmanCode {
         // throws "ran out of bits in Huffman code" before any bit is
         // consumed; the streaming decoder rewinds to that position and
         // retries on the next feed.
+        //
+        // `peekFill` fills the reader's real lookahead buffer (not a local
+        // copy), so the `commit` below shifts it without refilling: one fill
+        // per symbol instead of the peek-then-advance double fill.
         let avail = min(primaryWidth, reader.bitsRemaining)
         let v: UInt32
         do {
-            v = try reader.peekBits(avail)
+            v = try reader.peekFill(avail)
         } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
             throw DeflateError.malformed("ran out of bits in Huffman code")
         }
@@ -181,7 +185,7 @@ struct HuffmanCode {
         switch primary[idx] {
         case let .symbol(symbol, length):
             do {
-                try reader.advance(length)
+                try reader.commit(length)
             } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
                 throw DeflateError.malformed("ran out of bits in Huffman code")
             }
@@ -200,7 +204,7 @@ struct HuffmanCode {
             let availTotal = min(totalW, reader.bitsRemaining)
             let full: UInt32
             do {
-                full = try reader.peekBits(availTotal)
+                full = try reader.peekFill(availTotal)
             } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
                 throw DeflateError.malformed("ran out of bits in Huffman code")
             }
@@ -216,7 +220,7 @@ struct HuffmanCode {
                 throw DeflateError.malformed("invalid Huffman code")
             }
             do {
-                try reader.advance(symbolLengths[symbol])
+                try reader.commit(symbolLengths[symbol])
             } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
                 throw DeflateError.malformed("ran out of bits in Huffman code")
             }

@@ -106,29 +106,32 @@ struct BitReader {
         return UInt32(value)
     }
 
-    /// Peek at the next `count` bits without consuming them, returned
-    /// most-significant first (the first bit read is the most significant bit
-    /// of the result), matching the convention canonical Huffman codes use.
+    /// Fill the lookahead buffer to at least `count` bits and return the top
+    /// `count` bits reversed to MSB-first, without consuming them. Unlike a
+    /// pure peek, this fills the real buffer, so a following `commit` can
+    /// shift it without refilling.
     ///
     /// - Throws: `DeflateError.malformed` if fewer than `count` bits remain.
-    func peekBits(_ count: Int) throws -> UInt32 {
+    mutating func peekFill(_ count: Int) throws -> UInt32 {
         guard hasBits(count) else {
             throw DeflateError.malformed("ran out of bits")
         }
-        var buf = self.buf
-        var bufCount = self.bufCount
-        while bufCount < count {
-            let loadPos = bitPos + bufCount
-            let byteIdx = loadPos / 8
-            if byteIdx >= bytes.count { break }
-            let bitOff = loadPos % 8
-            let take = min(8 - bitOff, 64 - bufCount)
-            let value = UInt64(bytes[byteIdx]) >> UInt64(bitOff)
-            buf |= value << UInt64(bufCount)
-            bufCount += take
-        }
+        ensure(count)
         let raw = buf & ((UInt64(1) << UInt64(count)) - 1)
         return UInt32(Self.reverseBits(raw, count))
+    }
+
+    /// Consume `count` bits from the lookahead buffer, which must already
+    /// hold at least `count` valid bits (e.g. from a prior `peekFill`).
+    ///
+    /// - Throws: `DeflateError.malformed` if fewer than `count` bits remain.
+    mutating func commit(_ count: Int) throws {
+        guard hasBits(count) else {
+            throw DeflateError.malformed("ran out of bits")
+        }
+        buf >>= UInt64(count)
+        bufCount -= count
+        bitPos += count
     }
 
     /// Align the reader to the next byte boundary.
