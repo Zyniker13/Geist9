@@ -15,6 +15,8 @@ The agent that builds this runs on a model that reads about 65,000 tokens at a t
 ## Rules
 
 - Run `scripts/check.sh` before every push. It must pass. CI runs the same thing.
+- Tests always run with a time limit. `scripts/check.sh` runs `swift test` through `scripts/run-bounded.py`, which stops the whole run after `TEST_TIMEOUT` seconds (600 by default), names the tests still running, and leaves no test process behind. Run single tests the same way, for example `python3 scripts/run-bounded.py 300 swift test --filter SomeTests`, never bare. A timeout is a bug: find the loop, never raise the limit to get green.
+- Every loop that walks input must consume at least one unit of input or stop on each pass. Where that can't be seen at a glance (retries, backtracking, fix-point passes), give the loop a step budget that throws or fails when it runs out, and add a test for the input that would have spun.
 - CI also builds on Linux, which you can't run here. Use only the Swift standard library and the Foundation APIs that exist on Linux: never CoreFoundation (`CF…` functions and types), `Darwin`, or Objective-C bridging. CI uses the Swift preinstalled on the runner images; don't add a setup action or pin a Swift version.
 - Every change in behavior comes with tests. Every bug fix starts with a test that fails without the fix.
 - Never skip, disable, or loosen a test or check to get green. Never edit the vendored conformance data except to update it from upstream, and say so in the commit.
