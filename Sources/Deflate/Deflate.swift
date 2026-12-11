@@ -59,7 +59,15 @@ public enum Deflate {
         guard (0...9).contains(level) else {
             throw DeflateError.malformed("level \(level) out of range 0...9")
         }
-        throw DeflateError.notImplemented
+        let raw = DeflateEncoder(input: data, level: level).encode()
+        switch wrapper {
+        case .raw:
+            return raw
+        case .zlib:
+            return Wrappers.zlibEncode(raw, input: data)
+        case .gzip:
+            return Wrappers.gzipEncode(raw, input: data)
+        }
     }
 }
 

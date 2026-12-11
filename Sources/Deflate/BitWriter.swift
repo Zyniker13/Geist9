@@ -62,8 +62,24 @@ public struct BitWriter {
         }
     }
 
+    /// Pad with zero bits until the next byte boundary.
+    public mutating func alignToByte() {
+        if bitCount > 0 {
+            writeBits(0, count: 8 - bitCount)
+        }
+    }
+
     /// The bytes written so far (the partial byte is not included).
     public var output: [UInt8] { bytes }
+
+    /// Append whole bytes without bit packing (used for stored-block data).
+    /// Requires the writer to be byte-aligned.
+    public mutating func writeRawBytes(_ bytes: ArraySlice<UInt8>) {
+        precondition(bitCount == 0, "writeRawBytes requires byte alignment")
+        for b in bytes {
+            self.bytes.append(b)
+        }
+    }
 
     /// The bytes after flushing the partial byte.
     public func finalized() -> [UInt8] {

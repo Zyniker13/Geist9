@@ -4,6 +4,42 @@ import Foundation
 /// DEFLATE stream.
 enum Wrappers {
 
+    /// Wrap a raw DEFLATE stream in a zlib header and Adler-32 trailer
+    /// (RFC 1950). The header is the canonical 0x78 0x9C (32 KB window,
+    /// default compression); its 16-bit value is divisible by 31.
+    static func zlibEncode(_ raw: [UInt8], input: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = [0x78, 0x9C]
+        out.append(contentsOf: raw)
+        let adler = Adler32.checksum(input)
+        out.append(UInt8((adler >> 24) & 0xFF))
+        out.append(UInt8((adler >> 16) & 0xFF))
+        out.append(UInt8((adler >> 8) & 0xFF))
+        out.append(UInt8(adler & 0xFF))
+        return out
+    }
+
+    /// Wrap a raw DEFLATE stream in a gzip header and CRC-32/ISIZE trailer
+    /// (RFC 1952). MTIME is 0, XFL is 0, OS is 0x03 (Unix), and no optional
+    /// header fields are present (FLG = 0).
+    static func gzipEncode(_ raw: [UInt8], input: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = [0x1f, 0x8b, 0x08, 0x00]
+        out.append(contentsOf: [0x00, 0x00, 0x00, 0x00]) // MTIME
+        out.append(0x00) // XFL
+        out.append(0x03) // OS = Unix
+        out.append(contentsOf: raw)
+        let crc = CRC32.checksum(input)
+        out.append(UInt8(crc & 0xFF))
+        out.append(UInt8((crc >> 8) & 0xFF))
+        out.append(UInt8((crc >> 16) & 0xFF))
+        out.append(UInt8((crc >> 24) & 0xFF))
+        let isize = UInt32(input.count % 0x100000000)
+        out.append(UInt8(isize & 0xFF))
+        out.append(UInt8((isize >> 8) & 0xFF))
+        out.append(UInt8((isize >> 16) & 0xFF))
+        out.append(UInt8((isize >> 24) & 0xFF))
+        return out
+    }
+
     /// Decompress a zlib stream (RFC 1950).
     static func zlib(_ data: [UInt8]) throws -> [UInt8] {
         guard data.count >= 2 else {
