@@ -1,22 +1,18 @@
 # Status
 
 - **Current milestone:** M2 (inflate: stored/fixed/dynamic blocks, length+distance codes, overlapping copies, zlib/gzip wrappers).
-- **Last done:** M1 pushed as 71b7318, CI green on both platforms (run 48646571095). M1 = `BitReader`, `HuffmanCode` (canonical, table keyed by length), `Adler32`, `CRC32`, 18 unit tests including the RFC 1951 §3.2.2 example and Adler-32/CRC-32 matching zlib for all 13 fixture inputs.
-- **Next step:** start M2 — the inflate decoder. Begin with the block structure (stored, fixed, dynamic) and the length/distance code tables, then wire the zlib/gzip wrappers.
+- **Last done:** M2 complete — the inflate decoder and the zlib/gzip wrappers. All 390 fixtures decode (raw 130/130, zlib 130/130, gzip 130/130). 20 unit tests pass, including 20 hand-crafted malformed streams in `Tests/Fixtures/bad-streams.json` that each must throw a specific error.
+- **Next step:** M3 (compression: the DEFLATE encoder, stored/fixed/dynamic blocks, levels 0–9, zlib/gzip output).
 - **Blocked on:** nothing.
 
-## M1 notes
+## M2 notes
 
-- `BitReader` convention: first bit read is the MSB of the returned value (Huffman convention); bits consumed LSB-first within each byte (RFC 1951 §3.1.1).
-- `HuffmanCode` decode table keyed by (length, code) to respect the prefix-free property; code assignment is canonical (next code starts at the first code of its length).
-- Adler-32 reduces mod 65521 every iteration (the fixture test caught a `UInt32` overflow on the 100k input when the reduction was done only at the end).
-- `swift test`: 18 tests, 0 failures. Fixture harness still 0/390 (expected — the decoder lands in M2).
-
-## Starting pass counts (M0)
-
-- Fixtures: 13 inputs, 390 compressed artifacts (13 inputs x 3 wrappers x 10 levels).
-- Harness: **0 pass, 390 fail of 390** (all listed in `expected-failures.txt`; the decoder is not implemented yet).
-  - raw: 0/130, zlib: 0/130, gzip: 0/130.
+- Two whole-table defects found and fixed against the RFC, not per fixture:
+  - `lengthBase[28]` was `(251, 11)`; RFC 1951 §3.2.5 says code 285 is length 258 with 0 extra bits → `(258, 0)`.
+  - `codeLengthOrder` was scrambled; RFC 1951 §3.2.7 order is `16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15`.
+- `expected-failures.txt` is now empty (all 390 pass), restoring the harness's regression role.
+- `bad-streams.json` covers the whole error surface: reserved block type, stored LEN/NLEN and truncation, over-subscribed and empty Huffman, code-length repeat with no previous length, dynamic code counts out of range, distance exceeds output, fixed-block truncation, and every zlib/gzip header and checksum check.
+- `Deflate.deflate` still throws `.notImplemented` (compression is M3).
 
 ## Needs the Maintainer
 
@@ -26,4 +22,5 @@
 
 - 2026-12-10: repository set up with README, AGENTS, ROADMAP, and STATUS.
 - 2026-12-10: M0 skeleton — Package.swift, Deflate API stubs, gen-fixtures.py + fixtures, fixture harness, check.sh, ci.yml. Harness reports 0/390 pass (all expected to fail).
-- 2026-12-10: M1 — BitReader, canonical HuffmanCode, Adler32, CRC32, 18 unit tests (incl. RFC §3.2.2 example and fixture checksums vs zlib). check.sh green.
+- 2026-12-10: M1 — BitReader, canonical HuffmanCode, Adler32, CRC32, 18 unit tests (incl. RFC §3.2.2 example and fixture checksums vs zlib). check.sh green. Pushed as 71b7318, CI green (run 48646571095).
+- 2026-12-10: M2 — inflate decoder (stored/fixed/dynamic, length+distance codes, overlapping copies), zlib/gzip wrappers, 20 bad-stream error cases. 390/390 fixtures decode, 20 unit tests pass. check.sh green.

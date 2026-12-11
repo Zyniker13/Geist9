@@ -52,15 +52,17 @@ struct HuffmanCode {
             return
         }
 
-        // Kraft check: the sum of 2^-len over all codes must equal 1.
-        // Compute as an integer: sum(2^(maxLen - len)) must equal 2^maxLen.
+        // Kraft check: the sum of 2^-len over all codes must be <= 1
+        // (Kraft-McMillan inequality for prefix codes). DEFLATE allows
+        // incomplete codes for the literal/length and distance tables.
+        // Compute as an integer: sum(2^(maxLen - len)) must be <= 2^maxLen.
         let maxLen = count.lastIndex(where: { $0 > 0 }) ?? 0
         var kraft = 0
         for len in 1...maxLen {
             kraft += count[len] << (maxLen - len)
         }
-        guard kraft == (1 << maxLen) else {
-            throw DeflateError.malformed("Huffman code is not complete (Kraft sum != 1)")
+        guard kraft <= (1 << maxLen) else {
+            throw DeflateError.malformed("Huffman code is over-subscribed (Kraft sum > 1)")
         }
 
         // First code of each length.
@@ -98,7 +100,8 @@ struct HuffmanCode {
             guard reader.hasBits(1) else {
                 throw DeflateError.malformed("ran out of bits in Huffman code")
             }
-            code = (code << 1) | reader.readBits(1)
+            let bit = try reader.readBits(1)
+            code = (code << 1) | bit
             if let symbol = table[len]?[code] {
                 return symbol
             }

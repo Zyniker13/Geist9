@@ -1,0 +1,122 @@
+[
+  {
+    "name": "reserved-block-type",
+    "wrapper": "raw",
+    "data": "070000",
+    "error": "invalid block type 3"
+  },
+  {
+    "name": "stored-len-nlen-mismatch",
+    "wrapper": "raw",
+    "data": "010100ffff",
+    "error": "stored block LEN/NLEN mismatch"
+  },
+  {
+    "name": "over-subscribed-huffman",
+    "wrapper": "raw",
+    "data": "05009204",
+    "error": "Huffman code is over-subscribed (Kraft sum > 1)"
+  },
+  {
+    "name": "code-length-code-no-symbols",
+    "wrapper": "raw",
+    "data": "05000000",
+    "error": "Huffman code has no symbols"
+  },
+  {
+    "name": "distance-exceeds-output",
+    "wrapper": "raw",
+    "data": "73045e0000",
+    "error": "distance 24577 exceeds output so far"
+  },
+  {
+    "name": "stored-block-truncated",
+    "wrapper": "raw",
+    "data": "010500faff4142",
+    "error": "stored block data truncated"
+  },
+  {
+    "name": "zlib-adler-mismatch",
+    "wrapper": "zlib",
+    "data": "789ccb48cdc9c90700ffffffff",
+    "error": "zlib Adler-32 mismatch"
+  },
+  {
+    "name": "gzip-bad-magic",
+    "wrapper": "gzip",
+    "data": "1e8c080000000000000300000000",
+    "error": "gzip magic number mismatch"
+  },
+  {
+    "name": "gzip-bad-method",
+    "wrapper": "gzip",
+    "data": "1f8b0900000000000003",
+    "error": "gzip compression method not deflate"
+  },
+  {
+    "name": "gzip-crc-mismatch",
+    "wrapper": "gzip",
+    "data": "1f8b0800000000000013cb48cdc9c90700ffffffff05000000",
+    "error": "gzip CRC-32 mismatch"
+  },
+  {
+    "name": "gzip-isize-mismatch",
+    "wrapper": "gzip",
+    "data": "1f8b0800000000000013cb48cdc9c9070086a61036deadbeef",
+    "error": "gzip ISIZE mismatch"
+  },
+  {
+    "name": "zlib-header-check-failed",
+    "wrapper": "zlib",
+    "data": "0801cb48cdc9c90700062c0215",
+    "error": "zlib header check failed (CMF/FLG not divisible by 31)"
+  },
+  {
+    "name": "zlib-cmf-not-deflate",
+    "wrapper": "zlib",
+    "data": "2017cb48cdc9c90700062c0215",
+    "error": "zlib CMF: compression method not deflate"
+  },
+  {
+    "name": "zlib-too-short",
+    "wrapper": "zlib",
+    "data": "78",
+    "error": "zlib stream too short"
+  },
+  {
+    "name": "gzip-header-too-short",
+    "wrapper": "gzip",
+    "data": "1f8b08",
+    "error": "gzip header too short"
+  },
+  {
+    "name": "code-length-repeat-no-previous",
+    "wrapper": "raw",
+    "data": "05001200",
+    "error": "code-length repeat with no previous length"
+  },
+  {
+    "name": "dynamic-code-counts-out-of-range",
+    "wrapper": "raw",
+    "data": "f50000",
+    "error": "dynamic block code counts out of range"
+  },
+  {
+    "name": "fixed-block-truncated",
+    "wrapper": "raw",
+    "data": "7304",
+    "error": "ran out of bits in Huffman code"
+  },
+  {
+    "name": "stored-header-truncated",
+    "wrapper": "raw",
+    "data": "010500",
+    "error": "stored block header truncated"
+  },
+  {
+    "name": "code-length-table-truncated",
+    "wrapper": "raw",
+    "data": "05600200",
+    "error": "code-length table truncated"
+  }
+]

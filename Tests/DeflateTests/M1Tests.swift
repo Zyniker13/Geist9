@@ -4,53 +4,58 @@ import XCTest
 
 final class BitReaderTests: XCTestCase {
 
-    func testReadBitsLSBFirst() {
+    func testReadBitsLSBFirst() throws {
         // RFC 1951 section 3.1.1: bits are read least-significant first.
         // Byte 0xAB = 1010 1011. Bit 0 (LSB) is 1, bit 1 is 1, bit 2 is 0, ...
         var r = BitReader([0xAB])
-        XCTAssertEqual(r.readBits(1), 1)   // bit 0
-        XCTAssertEqual(r.readBits(1), 1)   // bit 1
-        XCTAssertEqual(r.readBits(1), 0)   // bit 2
-        XCTAssertEqual(r.readBits(1), 1)   // bit 3
-        XCTAssertEqual(r.readBits(1), 0)   // bit 4
-        XCTAssertEqual(r.readBits(1), 1)   // bit 5
-        XCTAssertEqual(r.readBits(1), 0)   // bit 6
-        XCTAssertEqual(r.readBits(1), 1)   // bit 7
+        XCTAssertEqual(try r.readBits(1), 1)   // bit 0
+        XCTAssertEqual(try r.readBits(1), 1)   // bit 1
+        XCTAssertEqual(try r.readBits(1), 0)   // bit 2
+        XCTAssertEqual(try r.readBits(1), 1)   // bit 3
+        XCTAssertEqual(try r.readBits(1), 0)   // bit 4
+        XCTAssertEqual(try r.readBits(1), 1)   // bit 5
+        XCTAssertEqual(try r.readBits(1), 0)   // bit 6
+        XCTAssertEqual(try r.readBits(1), 1)   // bit 7
         XCTAssertFalse(r.hasBits(1))
     }
 
-    func testReadBitsAcrossBytes() {
+    func testReadBitsAcrossBytes() throws {
         // Two bytes 0x00, 0x80. Bits 0-7 of the first byte are all 0. The
         // second byte 0x80 has only bit 7 set; reading its 8 bits LSB-first
         // and accumulating first-bit-as-MSB gives 0b00000001 = 1.
         var r = BitReader([0x00, 0x80])
-        XCTAssertEqual(r.readBits(8), 0)
-        XCTAssertEqual(r.readBits(8), 1)
+        XCTAssertEqual(try r.readBits(8), 0)
+        XCTAssertEqual(try r.readBits(8), 1)
     }
 
-    func testFirstBitReadIsMSBOfResult() {
+    func testFirstBitReadIsMSBOfResult() throws {
         // Reading 4 bits from 0b0000_1011 (0x0B): bits are 1,1,0,1 -> 0b1101 = 13.
         var r = BitReader([0x0B])
-        XCTAssertEqual(r.readBits(4), 0b1101)
+        XCTAssertEqual(try r.readBits(4), 0b1101)
     }
 
-    func testAlignToByte() {
+    func testAlignToByte() throws {
         var r = BitReader([0x01, 0x02])
-        _ = r.readBits(3)
+        _ = try r.readBits(3)
         r.alignToByte()
         // After aligning, the next 8 bits are the whole second byte (0x02).
         // Reading 0x02 LSB-first and accumulating first-bit-as-MSB gives
         // 0b01000000 = 64.
-        XCTAssertEqual(r.readBits(8), 64)
+        XCTAssertEqual(try r.readBits(8), 64)
     }
 
-    func testHasBits() {
+    func testHasBits() throws {
         var r = BitReader([0xFF, 0xFF])
         XCTAssertTrue(r.hasBits(16))
         XCTAssertFalse(r.hasBits(17))
-        _ = r.readBits(15)
+        _ = try r.readBits(15)
         XCTAssertTrue(r.hasBits(1))
         XCTAssertFalse(r.hasBits(2))
+    }
+
+    func testReadBitsThrowsWhenOutOfBits() {
+        var r = BitReader([0x00])
+        XCTAssertThrowsError(try r.readBits(9))
     }
 }
 

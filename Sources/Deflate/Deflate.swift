@@ -21,7 +21,14 @@ public enum Deflate {
     /// - Returns: The decompressed bytes.
     /// - Throws: `DeflateError` if the stream is malformed or a limit is exceeded.
     public static func inflate(_ data: [UInt8], wrapper: Wrapper) throws -> [UInt8] {
-        throw DeflateError.notImplemented
+        switch wrapper {
+        case .raw:
+            return try Inflate.decode(data)
+        case .zlib:
+            return try Wrappers.zlib(data)
+        case .gzip:
+            return try Wrappers.gzip(data)
+        }
     }
 
     /// Compress bytes into a complete stream.

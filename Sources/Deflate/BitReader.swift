@@ -29,12 +29,37 @@ struct BitReader {
     /// integer in the range 0 ..< 2^count. The first bit read becomes the most
     /// significant bit of the result (the convention Huffman codes use).
     ///
-    /// - Precondition: `hasBits(count)` is true.
-    mutating func readBits(_ count: Int) -> UInt32 {
+    /// - Throws: `DeflateError.malformed` if fewer than `count` bits remain.
+    mutating func readBits(_ count: Int) throws -> UInt32 {
+        guard hasBits(count) else {
+            throw DeflateError.malformed("ran out of bits")
+        }
         var value: UInt32 = 0
         for _ in 0..<count {
             let bit = (bytes[byteIndex] >> bitInByte) & 1
             value = (value << 1) | UInt32(bit)
+            bitInByte += 1
+            if bitInByte == 8 {
+                bitInByte = 0
+                byteIndex += 1
+            }
+        }
+        return value
+    }
+
+    /// Read `count` bits and return them as an integer where the first bit
+    /// read is the least significant bit (the convention DEFLATE fixed-width
+    /// fields use, per RFC 1951 section 3.1.1).
+    ///
+    /// - Throws: `DeflateError.malformed` if fewer than `count` bits remain.
+    mutating func readBitsLSB(_ count: Int) throws -> UInt32 {
+        guard hasBits(count) else {
+            throw DeflateError.malformed("ran out of bits")
+        }
+        var value: UInt32 = 0
+        for i in 0..<count {
+            let bit = (bytes[byteIndex] >> bitInByte) & 1
+            value |= UInt32(bit) << i
             bitInByte += 1
             if bitInByte == 8 {
                 bitInByte = 0
@@ -55,5 +80,34 @@ struct BitReader {
     /// The number of input bytes consumed so far (whole bytes).
     var bytesConsumed: Int {
         byteIndex + (bitInByte == 0 ? 0 : 1)
+    }
+
+    /// The number of whole bytes remaining from the current byte position.
+    /// Only meaningful when aligned to a byte boundary.
+    var bytesRemaining: Int {
+        bytes.count - byteIndex
+    }
+
+    /// Peek at the byte `offset` whole bytes ahead of the current position,
+    /// without consuming it. Requires byte alignment.
+    ///
+    /// - Throws: `DeflateError.malformed` if the offset is past the end.
+    func peekByte(_ offset: Int) throws -> UInt8 {
+        let idx = byteIndex + offset
+        guard idx >= 0, idx < bytes.count else {
+            throw DeflateError.malformed("peek past end of input")
+        }
+        return bytes[idx]
+    }
+
+    /// Skip `count` whole bytes. Requires byte alignment.
+    ///
+    /// - Throws: `DeflateError.malformed` if the skip would go past the end.
+    mutating func skipBytes(_ count: Int) throws {
+        let idx = byteIndex + count
+        guard idx >= 0, idx <= bytes.count else {
+            throw DeflateError.malformed("skip past end of input")
+        }
+        byteIndex = idx
     }
 }
