@@ -172,8 +172,6 @@ struct Inflate {
         guard i == hlit + hdist else {
             throw DeflateError.malformed("code-length table incomplete")
         }
-        let nonZero = litLenLengths.enumerated().filter { $0.element > 0 }.map { "\($0.offset)=\($0.element)" }
-
         let litLen = try HuffmanCode(codeLengths: Array(litLenLengths.prefix(hlit)))
         let dist = try HuffmanCode(codeLengths: Array(litLenLengths.dropFirst(hlit)))
         try decodeSymbols(litLen: litLen, dist: dist)
