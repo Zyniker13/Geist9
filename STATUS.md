@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M6 (README API guide, CHANGELOG, tag v0.1.0) — committed + pushed; tag pending CI green.
-- **Last done:** M6. README API guide (installation, API reference, worked examples) with `READMEExampleTests` running the examples against the real API; `CHANGELOG.md` with the 0.1.0 entry. Pushed as dc82f66.
-- **Next step:** check CI on dc82f66 (both platforms). When green, tag `v0.1.0` on dc82f66 and push the tag, then list "Move to BITS-Freeware" under Needs the Maintainer.
+- **Current milestone:** M6 done — `v0.1.0` tagged and pushed on a commit whose CI is green on both platforms.
+- **Last done:** M6. README API guide (installation, API reference, worked examples) with `READMEExampleTests` running the examples against the real API; `CHANGELOG.md` with the 0.1.0 entry. Tag `v0.1.0` on b9394e0, CI green (run 48727112164, macos-latest + ubuntu-latest).
+- **Next step:** none — all milestones complete.
 - **Blocked on:** nothing.
 
 ## M3 notes
@@ -16,7 +16,7 @@
 
 ## Needs the Maintainer
 
-- Nothing yet.
+- Move to BITS-Freeware.
 
 ## Log
 
@@ -28,4 +28,4 @@
 - 2026-12-10: M4 level 0 — stored-block encoder (RFC 1951 §3.2.3), zlib/gzip wrapper encoders, M4Tests (round-trip, header layout, multi-block, reference-decoder match). 32 tests, 390/390 fixtures, 0 fuzz crashes. check.sh green. Pushed as 90167d9.
 - 2026-12-11: M4 complete — level-6 size gap closed to 5.0% (text) / 0% (text-long); two round-trip oracles (10,000 seeded inputs; all fixtures × 10 levels × 3 wrappers) pass after fixing two encoder bugs (bit-by-bit `appendState` continuation; empty distance table gets a 1-bit code). Committed encoder-output sample decoded by Python's `zlib` in `gen-fixtures.py --verify`. Pushed as 70679ec.
 - 2026-12-11: M5 — benchmark (50 MiB mixed data, levels 1/6/9) next to Python's `zlib` in `docs/PERF.md`; `scripts/bench-zlib.py` + `BenchmarkTests` share the data recipe; `check.sh` runs the quick 1 MiB mode. Pushed as 1c5549c.
-- 2026-12-11: M6 — README API guide with `READMEExampleTests` (examples run against the real API) and `CHANGELOG.md` (0.1.0). Pushed as dc82f66; tag `v0.1.0` pending CI green.
+- 2026-12-11: M6 — README API guide with `READMEExampleTests` (examples run against the real API) and `CHANGELOG.md` (0.1.0). Pushed as dc82f66; tag `v0.1.0` on b9394e0, CI green on macos-latest + ubuntu-latest (run 48727112164). All milestones done.
