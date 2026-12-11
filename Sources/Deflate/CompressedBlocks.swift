@@ -1,11 +1,232 @@
 import Foundation
 
-/// Encodes LZ77 tokens into compressed DEFLATE blocks (fixed or dynamic
-/// Huffman, RFC 1951 sections 3.2.4 and 3.2.6), choosing the smaller for
-/// each block.
+/// Compressed-block emission: fixed and dynamic Huffman blocks (RFC 1951
+/// sections 3.2.4 and 3.2.6). For each block the encoder emits the fixed
+/// and the dynamic variant and keeps the smaller.
 enum CompressedBlocks {
-    /// Encode tokens into compressed blocks. Stub until levels 1-9 are built.
+    static let maxCodeLength = 15
+    static let maxBlockTokens = 65535
+
+    /// Encode tokens as one or more compressed blocks.
     static func encode(tokens: [Token]) -> [UInt8] {
-        fatalError("CompressedBlocks.encode not implemented yet")
+        var w = BitWriter()
+        let blocks = split(tokens: tokens)
+        for (i, block) in blocks.enumerated() {
+            let bfinal = (i == blocks.count - 1) ? 1 : 0
+            emitBlock(w: &w, tokens: block, bfinal: bfinal)
+        }
+        return w.finalized()
+    }
+
+    /// Split tokens into blocks of at most `maxBlockTokens`.
+    private static func split(tokens: [Token]) -> [[Token]] {
+        if tokens.count <= maxBlockTokens { return [tokens] }
+        var blocks: [[Token]] = []
+        var start = 0
+        while start < tokens.count {
+            let end = min(start + maxBlockTokens, tokens.count)
+            blocks.append(Array(tokens[start ..< end]))
+            start = end
+        }
+        return blocks
+    }
+
+    /// Emit one block, choosing fixed or dynamic by encoded size.
+    private static func emitBlock(w: inout BitWriter, tokens: [Token], bfinal: Int) {
+        let (litFreq, distFreq) = frequencies(tokens: tokens)
+        let fixed = makeFixed(tokens: tokens, bfinal: bfinal)
+        let dynamic = makeDynamic(tokens: tokens, bfinal: bfinal,
+                                  litFreq: litFreq, distFreq: distFreq)
+        // Keep the smaller encoding (compare total bits, not flushed bytes).
+        if dynamic.bitCountWritten <= fixed.bitCountWritten {
+            w.appendState(from: dynamic)
+        } else {
+            w.appendState(from: fixed)
+        }
+    }
+
+    /// Build a fixed block (RFC 1951 section 3.2.6) as a bit writer.
+    private static func makeFixed(tokens: [Token], bfinal: Int) -> BitWriter {
+        var out = BitWriter()
+        out.writeBits(bfinal, count: 1)
+        out.writeBits(01, count: 2)
+        let litCodes = HuffmanCode.codes(lengths: Inflate.fixedLiteralLengths)
+        let distCodes = HuffmanCode.codes(lengths: Inflate.fixedDistanceLengths)
+        emitSymbols(out: &out, tokens: tokens, litCodes: litCodes,
+                    distCodes: distCodes,
+                    litLengths: Inflate.fixedLiteralLengths,
+                    distLengths: Inflate.fixedDistanceLengths)
+        return out
+    }
+
+    /// Build a dynamic block (RFC 1951 section 3.2.4) as a bit writer.
+    private static func makeDynamic(tokens: [Token], bfinal: Int,
+                            litFreq: [Int], distFreq: [Int]) -> BitWriter {
+        var out = BitWriter()
+        let litLengths = HuffmanBuilder.buildLengthLimited(frequencies: litFreq, maxLen: maxCodeLength)
+        var distLengths = HuffmanBuilder.buildLengthLimited(frequencies: distFreq, maxLen: maxCodeLength)
+        // A DEFLATE distance code must have at least one symbol (RFC 1951
+        // section 3.2.4). When a block has no matches the distance table is
+        // all-zero; give symbol 0 a single 1-bit code so the code is valid.
+        // The code is never decoded in such a block, but it must still be a
+        // well-formed Huffman code.
+        if !distLengths.contains(where: { $0 > 0 }) {
+            distLengths[0] = 1
+        }
+        out.writeBits(bfinal, count: 1)
+        out.writeBits(10, count: 2)
+        emitHeader(out: &out, litLengths: litLengths, distLengths: distLengths)
+        let litCodes = HuffmanCode.codes(lengths: litLengths)
+        let distCodes = HuffmanCode.codes(lengths: distLengths)
+        emitSymbols(out: &out, tokens: tokens, litCodes: litCodes,
+                    distCodes: distCodes,
+                    litLengths: litLengths, distLengths: distLengths)
+        return out
+    }
+
+    /// Symbol frequencies for a block. Every compressed block ends with the
+    /// end-of-block symbol 256 (RFC 1951 section 3.2.3), so it is counted once.
+    private static func frequencies(tokens: [Token]) -> ([Int], [Int]) {
+        var lit = [Int](repeating: 0, count: 288)
+        var dist = [Int](repeating: 0, count: 30)
+        for t in tokens {
+            switch t {
+            case .literal(let b):
+                lit[Int(b)] += 1
+            case .match(let length, let distance):
+                lit[lengthCode(length)] += 1
+                dist[distanceCode(distance)] += 1
+            }
+        }
+        lit[256] += 1
+        return (lit, dist)
+    }
+
+    // MARK: - Dynamic header (RFC 1951 section 3.2.7)
+
+    /// Emit the dynamic header: HLIT, HDIST, HCLEN, then the code-length
+    /// code lengths (RFC 1951 section 3.2.7).
+    private static func emitHeader(out: inout BitWriter,
+                                   litLengths: [Int], distLengths: [Int]) {
+        // Trim trailing zero lengths.
+        var hlit = litLengths.count
+        while hlit > 257 && litLengths[hlit - 1] == 0 { hlit -= 1 }
+        var hdist = distLengths.count
+        while hdist > 1 && distLengths[hdist - 1] == 0 { hdist -= 1 }
+        var seq = Array(litLengths[0 ..< hlit])
+        seq.append(contentsOf: distLengths[0 ..< hdist])
+        // Plan the RLE sequence, then build the code-length code from the
+        // actual symbol frequencies it uses (RFC 1951 section 3.2.7).
+        let plan = rlePlan(seq)
+        let clLengths = codeLengths(plan: plan)
+        let clCodes = HuffmanCode.codes(lengths: clLengths)
+        // Transmit only the code-length code lengths that are non-zero, in
+        // codeLengthOrder, trimming trailing zeros (RFC 1951 section 3.2.7:
+        // HCLEN = number transmitted, minimum 4).
+        var hclen = 4
+        for i in 0 ..< 19 {
+            if clLengths[Inflate.codeLengthOrder[i]] > 0 { hclen = i + 1 }
+        }
+        out.writeBits(hlit - 257, count: 5)
+        out.writeBits(hdist - 1, count: 5)
+        out.writeBits(hclen - 4, count: 4)
+        for i in 0 ..< hclen {
+            let sym = Inflate.codeLengthOrder[i]
+            out.writeBits(clLengths[sym], count: 3)
+        }
+        // The code-length code itself, with run-length encoding.
+        for (sym, extra, bits) in plan {
+            out.writeCode(clCodes[sym], length: clLengths[sym])
+            if bits > 0 { out.writeBits(extra, count: bits) }
+        }
+    }
+
+    /// The RLE plan for a code-length sequence: (symbol, extra, extraBits).
+    private static func rlePlan(_ seq: [Int]) -> [(Int, Int, Int)] {
+        var plan: [(Int, Int, Int)] = []
+        var i = 0
+        while i < seq.count {
+            let len = seq[i]
+            if len == 0 {
+                var run = 0
+                while i < seq.count && seq[i] == 0 { run += 1; i += 1 }
+                // Symbol 18 repeats 11–38 zeros (7 extra bits); use maximal
+                // runs so a long zero stretch costs few symbols (RFC 1951
+                // section 3.2.7). Symbol 17 covers 3–10, symbol 0 one zero.
+                while run >= 11 {
+                    let take = min(run, 38)
+                    plan.append((18, take - 11, 7))
+                    run -= take
+                }
+                if run >= 3 { plan.append((17, run - 3, 3)); run = 0 }
+                while run > 0 { plan.append((0, 0, 0)); run -= 1 }
+            } else {
+                plan.append((len, 0, 0))
+                i += 1
+            }
+        }
+        return plan
+    }
+
+    /// The 19 code-length code lengths (symbols 0...18), built from the
+    /// actual RLE symbol frequencies (RFC 1951 section 3.2.7).
+    private static func codeLengths(plan: [(Int, Int, Int)]) -> [Int] {
+        var freq = [Int](repeating: 0, count: 19)
+        for (sym, _, _) in plan { freq[sym] += 1 }
+        return HuffmanBuilder.buildLengthLimited(frequencies: freq, maxLen: 7)
+    }
+
+    // MARK: - Symbol emission
+
+    private static func emitSymbols(out: inout BitWriter, tokens: [Token],
+                                    litCodes: [Int], distCodes: [Int],
+                                    litLengths: [Int], distLengths: [Int]) {
+        for t in tokens {
+            switch t {
+            case .literal(let b):
+                let sym = Int(b)
+                out.writeCode(litCodes[sym], length: litLengths[sym])
+            case .match(let length, let distance):
+                let lsym = lengthCode(length)
+                out.writeCode(litCodes[lsym], length: litLengths[lsym])
+                let (lBase, lExtra) = Inflate.lengthBase[lsym - 257]
+                if lExtra > 0 { out.writeBits(length - lBase, count: lExtra) }
+                let dsym = distanceCode(distance)
+                out.writeCode(distCodes[dsym], length: distLengths[dsym])
+                let (dBase, dExtra) = Inflate.distanceBase[dsym]
+                if dExtra > 0 { out.writeBits(distance - dBase, count: dExtra) }
+            }
+        }
+        // End-of-block symbol 256.
+        let eob = 256
+        out.writeCode(litCodes[eob], length: litLengths[eob])
+    }
+
+    // MARK: - Code tables
+
+    /// Length code for a match length 3...258 (symbol 257...285).
+    private static func lengthCode(_ length: Int) -> Int {
+        for i in 0 ..< Inflate.lengthBase.count {
+            let (base, extra) = Inflate.lengthBase[i]
+            if extra == 0 && base == length { return 257 + i }
+            if extra > 0 {
+                let next = i + 1 < Inflate.lengthBase.count ? Inflate.lengthBase[i + 1].0 : 259
+                if length >= base && length < next { return 257 + i }
+            }
+        }
+        return 285
+    }
+
+    /// Distance code for a distance 1...32768 (symbol 0...29).
+    private static func distanceCode(_ distance: Int) -> Int {
+        for i in 0 ..< Inflate.distanceBase.count {
+            let (base, extra) = Inflate.distanceBase[i]
+            if extra == 0 && base == distance { return i }
+            if extra > 0 {
+                let next = i + 1 < Inflate.distanceBase.count ? Inflate.distanceBase[i + 1].0 : 32769
+                if distance >= base && distance < next { return i }
+            }
+        }
+        return 29
     }
 }

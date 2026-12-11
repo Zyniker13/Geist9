@@ -87,4 +87,35 @@ public struct BitWriter {
         b.flush()
         return b.bytes
     }
+
+    /// Append another writer's complete bit stream (whole bytes and the
+    /// partial byte) to this one, continuing from this writer's current bit
+    /// position. Used to concatenate whole-block encodings without
+    /// zero-padding the boundary between them.
+    ///
+    /// The other writer's bits are re-emitted bit by bit (least-significant
+    /// first within each byte), so they land at the correct bit position in
+    /// this writer's stream. Copying the raw byte/buffer state instead would
+    /// drop this writer's partial byte and shift the other writer's bits.
+    public mutating func appendState(from other: BitWriter) {
+        if bitCount == 0 {
+            // Fast path: byte-aligned, so copy whole bytes and the partial
+            // byte directly.
+            bytes.append(contentsOf: other.bytes)
+            bitBuf = other.bitBuf
+            bitCount = other.bitCount
+            return
+        }
+        // Otherwise re-emit the other writer's bits bit by bit (least-
+        // significant first within each byte) so they continue from this
+        // writer's current bit position.
+        for byte in other.bytes {
+            for i in 0 ..< 8 {
+                writeBit(Int((byte >> i) & 1))
+            }
+        }
+        for i in 0 ..< other.bitCount {
+            writeBit(Int((other.bitBuf >> i) & 1))
+        }
+    }
 }

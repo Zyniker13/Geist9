@@ -199,9 +199,71 @@ def verify(manifest):
             if sha256(data) != meta["sha256"]:
                 print("MISMATCH %s" % p)
                 ok = False
+    # decode a committed sample of the encoder's output with Python's zlib
+    ok = verify_encoder_sample(root) and ok
     if ok:
         print("verify: all committed fixtures match a fresh generation")
     return 0 if ok else 1
+
+
+# wrapper name -> zlib wbits for decompression
+DECOMPRESS_WBITS = {"raw": -15, "zlib": 15, "gzip": 31}
+
+
+def verify_encoder_sample(root):
+    """Decode the committed encoder-output sample with Python's zlib.
+
+    Each ``encoder-sample/<name>.bin`` is the encoder's output for the
+    committed ``<name>.input.bin``; ``<name>`` is ``<input>__<wrapper>__<level>``.
+    This proves the encoder emits bytes a conforming decoder (zlib) accepts.
+    """
+    sample = os.path.join(root, "encoder-sample")
+    if not os.path.isdir(sample):
+        print("MISSING encoder-sample/")
+        return False
+    ok = True
+    names = sorted(os.listdir(sample))
+    if not names:
+        print("MISSING encoder-sample/ is empty")
+        return False
+    for name in names:
+        if not name.endswith(".bin") or name.endswith(".input.bin"):
+            continue
+        base = name[:-4]  # strip .bin
+        out_path = os.path.join(sample, name)
+        in_path = os.path.join(sample, base + ".input.bin")
+        if not os.path.exists(in_path):
+            print("MISSING %s" % in_path)
+            ok = False
+            continue
+        with open(out_path, "rb") as f:
+            comp = f.read()
+        with open(in_path, "rb") as f:
+            expected = f.read()
+        parts = base.split("__")
+        if len(parts) != 3:
+            print("BAD NAME %s" % name)
+            ok = False
+            continue
+        wrapper = parts[1]
+        wbits = DECOMPRESS_WBITS.get(wrapper)
+        if wbits is None:
+            print("UNKNOWN WRAPPER %s" % wrapper)
+            ok = False
+            continue
+        try:
+            got = zlib.decompress(comp, wbits)
+        except zlib.error as e:
+            print("DECODE FAIL %s: %s" % (name, e))
+            ok = False
+            continue
+        if got != expected:
+            print("MISMATCH %s: decoded %d bytes, expected %d" % (
+                name, len(got), len(expected)))
+            ok = False
+            continue
+        print("decode ok %s (%d -> %d bytes)" % (name, len(comp), len(got)))
+    return ok
 
 
 if __name__ == "__main__":

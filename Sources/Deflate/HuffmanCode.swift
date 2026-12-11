@@ -108,4 +108,29 @@ struct HuffmanCode {
         }
         throw DeflateError.malformed("invalid Huffman code")
     }
+
+    /// Canonical code values per symbol, matching the decoder's assignment.
+    /// `codes[symbol]` is the code value; `lengths[symbol]` is its length
+    /// (0 means the symbol is unused and its code is 0).
+    static func codes(lengths: [Int]) -> [Int] {
+        var count = [Int](repeating: 0, count: 16)
+        for len in lengths { if len > 0 { count[len] += 1 } }
+        let maxLen = count.lastIndex(where: { $0 > 0 }) ?? 0
+        guard maxLen > 0 else { return [Int](repeating: 0, count: lengths.count) }
+        var firstCode = [Int](repeating: 0, count: 16)
+        var code = 0
+        var prevLen = 0
+        for len in 1...maxLen {
+            code = (code + count[prevLen]) << 1
+            firstCode[len] = code
+            prevLen = len
+        }
+        var codes = [Int](repeating: 0, count: lengths.count)
+        var nextCode = firstCode
+        for (s, len) in lengths.enumerated() where len > 0 {
+            codes[s] = nextCode[len]
+            nextCode[len] += 1
+        }
+        return codes
+    }
 }
