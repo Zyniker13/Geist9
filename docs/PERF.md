@@ -36,6 +36,31 @@ Compressed sizes (zlib wrapper) versus zlib's:
 | 6     | 25,450,981    | 24,538,012 | +3.72% |
 | 9     | 25,446,476    | 24,534,092 | +3.72% |
 
+## Per-level matcher parameters
+
+The matcher follows zlib's design. Levels 1 to 3 are greedy: they take the
+first match that is good enough and insert fewer positions. Levels 4 to 9 use
+lazy matching: they look one position ahead and emit a literal if the next
+match is longer. The chain length and the nice-match cutoff grow by level.
+
+| Level | max chain | nice match | lazy matching |
+|-------|-----------|------------|---------------|
+| 0     | 4         | 16         | no            |
+| 1     | 8         | 16         | no            |
+| 2     | 16        | 32         | no            |
+| 3     | 32        | 32         | no            |
+| 4     | 64        | 64         | yes           |
+| 5     | 64        | 64         | yes           |
+| 6     | 128       | 128        | yes           |
+| 7     | 256       | 128        | yes           |
+| 8     | 512       | 258        | yes           |
+| 9     | 1024      | 258        | yes           |
+
+- `max chain`: the hash chain length walked at each position.
+- `nice match`: the match length at which the chain search stops early.
+- `lazy matching`: whether to look one position ahead and defer a match when
+  the next position has a longer one.
+
 ## Notes
 
 - swift-deflate is a pure-Swift, dependency-free implementation; zlib is
