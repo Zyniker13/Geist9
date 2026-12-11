@@ -118,5 +118,11 @@
     "wrapper": "raw",
     "data": "05600200",
     "error": "code-length table truncated"
+  },
+  {
+    "name": "reserved-length-code",
+    "wrapper": "raw",
+    "data": "1a0f00",
+    "error": "invalid length code 287"
   }
 ]

@@ -5,14 +5,28 @@ import Foundation
 /// Decodes stored, fixed-Huffman, and dynamic-Huffman blocks, including
 /// length and distance codes with their extra bits and copies that overlap
 /// their own output.
+///
+/// Back-references are resolved against a 32 KB circular window (the maximum
+/// distance allowed by RFC 1951 section 3.2.5), so memory use is bounded
+/// regardless of output size.
 struct Inflate {
+    /// The 32 KB sliding window (RFC 1951 section 3.2.5: max distance 32768).
+    static let windowSize = 32768
+
     private var reader: BitReader
+    private var window: [UInt8]
+    private var windowPos: Int
+    private var totalOutput: Int
     private var output: [UInt8]
     private var endOfStream = false
 
     init(_ bytes: [UInt8]) {
         self.reader = BitReader(bytes)
+        self.window = [UInt8](repeating: 0, count: Self.windowSize)
+        self.windowPos = 0
+        self.totalOutput = 0
         self.output = []
+        self.output.reserveCapacity(1024)
     }
 
     /// Decode the whole stream and return the output bytes.
@@ -20,7 +34,7 @@ struct Inflate {
         while !endOfStream {
             try decodeBlock()
         }
-        return output
+        return drainAll()
     }
 
     /// Decode a complete raw DEFLATE stream.
@@ -39,6 +53,20 @@ struct Inflate {
     /// The number of input bytes consumed so far (whole bytes).
     var bytesConsumed: Int {
         reader.bytesConsumed
+    }
+
+    /// Write a single byte to the window and advance.
+    private mutating func emit(_ byte: UInt8) {
+        window[windowPos] = byte
+        windowPos += 1
+        if windowPos == Self.windowSize { windowPos = 0 }
+        totalOutput += 1
+        output.append(byte)
+    }
+
+    /// Return all output bytes (for one-shot decoding).
+    private func drainAll() -> [UInt8] {
+        return output
     }
 
     private mutating func decodeBlock() throws {
@@ -66,8 +94,6 @@ struct Inflate {
 
     private mutating func decodeStored() throws {
         reader.alignToByte()
-        // LEN and NLEN are byte-oriented little-endian 16-bit values
-        // (RFC 1951 section 3.2.3), not bit-packed.
         guard reader.bytesRemaining >= 4 else {
             throw DeflateError.malformed("stored block header truncated")
         }
@@ -85,7 +111,7 @@ struct Inflate {
         }
         try reader.skipBytes(4)
         for _ in 0..<len {
-            output.append(try reader.peekByte(0))
+            emit(try reader.peekByte(0))
             try reader.skipBytes(1)
         }
     }
@@ -183,7 +209,7 @@ struct Inflate {
         while true {
             let sym = try litLen.decode(&reader)
             if sym < 256 {
-                output.append(UInt8(sym))
+                emit(UInt8(sym))
             } else if sym == 256 {
                 return
             } else {
@@ -194,6 +220,12 @@ struct Inflate {
 
     /// Emit a back-reference copy (RFC 1951 section 3.2.5).
     private mutating func emitCopy(sym: Int, dist: HuffmanCode) throws {
+        // Length codes are 257...285 (29 codes). 286 and 287 are reserved
+        // (RFC 1951 section 3.2.5); the fixed Huffman table still assigns them
+        // codes, so a corrupted stream can decode them. Reject them.
+        guard (257...285).contains(sym) else {
+            throw DeflateError.malformed("invalid length code \(sym)")
+        }
         let (length, extraLenBits) = Self.lengthBase[sym - 257]
         var len = length
         if extraLenBits > 0 {
@@ -211,13 +243,14 @@ struct Inflate {
             }
             distance += Int(try reader.readBitsLSB(extraDistBits))
         }
-        guard distance <= output.count else {
+        guard distance <= totalOutput else {
             throw DeflateError.malformed("distance \(distance) exceeds output so far")
         }
         // Copy byte by byte so overlapping copies work.
-        let start = output.count - distance
+        let start = (totalOutput - distance) % Self.windowSize
         for j in 0..<len {
-            output.append(output[start + j])
+            let src = (start + j) % Self.windowSize
+            emit(window[src])
         }
     }
 

@@ -31,6 +31,22 @@ public enum Deflate {
         }
     }
 
+    /// Create a streaming decompressor for the given wrapper.
+    ///
+    /// - Parameters:
+    ///   - wrapper: The wrapper the stream uses.
+    ///   - maxOutput: Maximum output bytes before an error is thrown.
+    ///   - maxRatio: Maximum expansion ratio (output/input) before an error.
+    ///     A value of 0 means no ratio limit.
+    /// - Returns: A new `StreamingInflate` ready to accept input.
+    public static func streamingInflate(
+        wrapper: Wrapper,
+        maxOutput: Int? = nil,
+        maxRatio: Double = 0
+    ) -> StreamingInflate {
+        return StreamingInflate(wrapper: wrapper, maxOutput: maxOutput, maxRatio: maxRatio)
+    }
+
     /// Compress bytes into a complete stream.
     ///
     /// - Parameters:

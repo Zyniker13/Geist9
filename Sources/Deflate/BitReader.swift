@@ -5,14 +5,19 @@
 /// is a sequence of 8-bit groups; the first bit read is bit 0 of the first
 /// byte.
 struct BitReader {
-    private let bytes: [UInt8]
+    private var bytes: [UInt8]
     private var byteIndex: Int
     private var bitInByte: Int   // 0..<8, the next bit to read
 
-    init(_ bytes: [UInt8]) {
+    init(_ bytes: [UInt8] = []) {
         self.bytes = bytes
         self.byteIndex = 0
         self.bitInByte = 0
+    }
+
+    /// Append more input bytes (for streaming).
+    mutating func append(_ more: [UInt8]) {
+        bytes.append(contentsOf: more)
     }
 
     /// The number of bits remaining that can still be read.
@@ -77,6 +82,29 @@ struct BitReader {
         }
     }
 
+    /// Move the read position back by `count` bits.
+    ///
+    /// Used by the streaming decoder to back up a partially-consumed
+    /// variable-length code when the input runs out mid-code, so the next
+    /// feed retries from the same position.
+    mutating func rewind(_ count: Int) {
+        var pos = byteIndex * 8 + bitInByte
+        pos -= count
+        if pos < 0 { pos = 0 }
+        byteIndex = pos / 8
+        bitInByte = pos % 8
+    }
+
+    /// The absolute bit offset of the current read position.
+    var bitPosition: Int { byteIndex * 8 + bitInByte }
+
+    /// Move the read position to an absolute bit offset.
+    mutating func rewindTo(_ position: Int) {
+        let pos = max(0, position)
+        byteIndex = pos / 8
+        bitInByte = pos % 8
+    }
+
     /// The number of input bytes consumed so far (whole bytes).
     var bytesConsumed: Int {
         byteIndex + (bitInByte == 0 ? 0 : 1)
@@ -86,6 +114,14 @@ struct BitReader {
     /// Only meaningful when aligned to a byte boundary.
     var bytesRemaining: Int {
         bytes.count - byteIndex
+    }
+
+    /// The bytes from the next byte boundary to the end (for extracting
+    /// trailer data after the DEFLATE stream ends).
+    var remainingBytes: [UInt8] {
+        let start = byteIndex + (bitInByte == 0 ? 0 : 1)
+        guard start <= bytes.count else { return [] }
+        return Array(bytes[start...])
     }
 
     /// Peek at the byte `offset` whole bytes ahead of the current position,
