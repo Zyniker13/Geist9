@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Step 3 done; step 4 next.
-- **Last done:** M7 step 2 (all sub-steps). Fused per-symbol read (`b1d227d`), table-driven decode, single-buffer `Inflate`, O(1) code tables, analytic block pick. 50 MiB same-machine release (quiet, load 2.19): compress L1 74.8 / L6 50.1 / L9 49.5; decompress L1 174.5 / L6 194.3 / L9 194.0. zlib L1 166 compress / 2823 decompress.
-- **Next step:** M7 step 3 — levels that mean something. **Lazy matching implemented** (levels 4–9 lazy, 1–3 greedy; chain length, nice match, and lazy limit grow by level; per-level table in `docs/PERF.md`). Encoder sample regenerated and byte-identical (the repetitive-text and random inputs are already optimal under greedy), `gen-fixtures.py --verify` green. Full gate green (46/46, 390/390, 0 fuzz crashes). **50 MiB release (load 3.8, contended):** compress L1 67.1 / L6 29.3 / L9 28.7; decompress L1 179.2 / L6 191.7 / L9 198.3. Sizes improved at L6/L9 (25.03 MB vs 25.45 MB before lazy matching). **L1 decompress bar (188.2) still short** — it is a decode-path number that lazy matching does not touch; the fused read (step 2) must close it and needs a quiet re-measure (machine contended at load 8).
+- **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Step 4 in progress.
+- **Last done:** M7 step 3 (lazy matching, `0347343`). Step 4 sources written: `StreamingDeflate` (buffer-and-encode; `feed`/`flush`/`finish`/`drain` + `Data` overloads), `Deflate.deflate` delegates to it, `flush()` shares one `BitWriter` with the preceding block, `gen-fixtures.py --verify` decodes committed flushed samples with Python's `zlib`.
+- **Next step:** Run the full check.sh gate, commit step 4, then step 5 (fuzz + tag).
 - **Blocked on:** nothing.
 
 ## M3 notes

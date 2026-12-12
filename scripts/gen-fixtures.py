@@ -125,8 +125,7 @@ def main():
                 }
 
     if args.verify:
-        verify(manifest)
-        return
+        sys.exit(verify(manifest))
 
     write(manifest, inputs)
     print("wrote %d inputs, %d compressed artifacts" % (
@@ -201,6 +200,8 @@ def verify(manifest):
                 ok = False
     # decode a committed sample of the encoder's output with Python's zlib
     ok = verify_encoder_sample(root) and ok
+    # decode a committed sample of flushed streaming output with Python's zlib
+    ok = verify_streaming_sample(root) and ok
     if ok:
         print("verify: all committed fixtures match a fresh generation")
     return 0 if ok else 1
@@ -249,6 +250,66 @@ def verify_encoder_sample(root):
         wbits = DECOMPRESS_WBITS.get(wrapper)
         if wbits is None:
             print("UNKNOWN WRAPPER %s" % wrapper)
+            ok = False
+            continue
+        try:
+            got = zlib.decompress(comp, wbits)
+        except zlib.error as e:
+            print("DECODE FAIL %s: %s" % (name, e))
+            ok = False
+            continue
+        if got != expected:
+            print("MISMATCH %s: decoded %d bytes, expected %d" % (
+                name, len(got), len(expected)))
+            ok = False
+            continue
+        print("decode ok %s (%d -> %d bytes)" % (name, len(comp), len(got)))
+    return ok
+
+
+def verify_streaming_sample(root):
+    """Decode the committed flushed-streaming sample with Python's zlib.
+
+    Each ``streaming-sample/<name>.bin`` is the streaming encoder's output
+    for the committed ``<name>.input.bin``, with a ``flush()`` after every
+    chunk (chunk sizes are uneven, so the flush points are not aligned to
+    any regular boundary). ``<name>`` is ``<input>__<wrapper>__flushed``.
+    This proves the flushed output is a valid stream a conforming decoder
+    (zlib) accepts, and that the flush points land where our encoder put
+    them.
+    """
+    sample = os.path.join(root, "streaming-sample")
+    if not os.path.isdir(sample):
+        print("MISSING streaming-sample/")
+        return False
+    ok = True
+    names = sorted(os.listdir(sample))
+    if not names:
+        print("MISSING streaming-sample/ is empty")
+        return False
+    for name in names:
+        if not name.endswith(".bin") or name.endswith(".input.bin"):
+            continue
+        base = name[:-4]  # strip .bin
+        out_path = os.path.join(sample, name)
+        in_path = os.path.join(sample, base + ".input.bin")
+        if not os.path.exists(in_path):
+            print("MISSING %s" % in_path)
+            ok = False
+            continue
+        with open(out_path, "rb") as f:
+            comp = f.read()
+        with open(in_path, "rb") as f:
+            expected = f.read()
+        parts = base.split("__")
+        if len(parts) != 3 or parts[2] != "flushed":
+            print("BAD NAME %s" % name)
+            ok = False
+            continue
+        wrapper = parts[1]
+        wbits = DECOMPRESS_WBITS.get(wrapper)
+        if wbits is None:
+            print("UNKNOWN WRAPPER %s" % name)
             ok = False
             continue
         try:

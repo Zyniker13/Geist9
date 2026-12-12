@@ -7,15 +7,26 @@ enum CompressedBlocks {
     static let maxCodeLength = 15
     static let maxBlockTokens = 65535
 
-    /// Encode tokens as one or more compressed blocks.
-    static func encode(tokens: [Token]) -> [UInt8] {
+    /// Encode tokens as one or more compressed blocks. `finalBlock` controls
+    /// the `bfinal` flag on the last block: `true` ends the DEFLATE stream,
+    /// `false` leaves it open for more blocks (used by the streaming encoder
+    /// on a `flush`).
+    static func encode(tokens: [Token], finalBlock: Bool = true) -> [UInt8] {
         var w = BitWriter()
+        encodeInto(w: &w, tokens: tokens, finalBlock: finalBlock)
+        return w.finalized()
+    }
+
+    /// Encode tokens into an existing `BitWriter`, continuing from its current
+    /// bit position. Used by the streaming encoder so the empty stored block
+    /// on a `flush` lands in the zero-padding of a mid-byte compressed block.
+    static func encodeInto(w: inout BitWriter, tokens: [Token], finalBlock: Bool = true) {
         let blocks = split(tokens: tokens)
         for (i, block) in blocks.enumerated() {
-            let bfinal = (i == blocks.count - 1) ? 1 : 0
+            let isLast = (i == blocks.count - 1)
+            let bfinal = (isLast && finalBlock) ? 1 : 0
             emitBlock(w: &w, tokens: block, bfinal: bfinal)
         }
-        return w.finalized()
     }
 
     /// Split tokens into blocks of at most `maxBlockTokens`.

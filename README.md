@@ -33,7 +33,7 @@ Then `import Deflate`.
 ## API
 
 The public surface is one enum, `Deflate`, plus a `Wrapper` enum and a
-streaming decompressor.
+streaming compressor and decompressor.
 
 ```swift
 public enum Wrapper: String, CaseIterable, Sendable {
@@ -45,6 +45,7 @@ public enum Wrapper: String, CaseIterable, Sendable {
 public enum Deflate {
     static func deflate(_ data: [UInt8], level: Int, wrapper: Wrapper) throws -> [UInt8]
     static func inflate(_ data: [UInt8], wrapper: Wrapper) throws -> [UInt8]
+    static func streamingDeflate(level: Int, wrapper: Wrapper) -> StreamingDeflate
     static func streamingInflate(wrapper: Wrapper, maxOutput: Int? = nil, maxRatio: Double = 0) -> StreamingInflate
 }
 ```
@@ -74,6 +75,29 @@ assert(restored == input)
 let raw  = try Deflate.deflate(input, level: 6, wrapper: .raw)
 let zlib = try Deflate.deflate(input, level: 6, wrapper: .zlib)
 let gzip = try Deflate.deflate(input, level: 6, wrapper: .gzip)
+```
+
+### Streaming compression
+
+Use `streamingDeflate` when the input arrives in chunks (a file, a socket, a
+`Data` read incrementally). The level and wrapper are fixed at creation. Feed
+chunks, drain the compressed bytes as they are produced, and call `finish`
+when the input is exhausted.
+
+Fed with no `flush`, the output is byte-identical to the one-shot
+`Deflate.deflate` on the same input, because both run the same encoder. A
+`flush` ends the current block and writes an empty stored block, so everything
+fed so far can be decoded at once while the stream stays open for more input.
+
+```swift
+var out: [UInt8] = []
+let stream = Deflate.streamingDeflate(level: 6, wrapper: .zlib)
+for chunk in chunks {
+    try stream.feed(chunk)
+    out += stream.drain()
+}
+try stream.finish()
+out += stream.drain()
 ```
 
 ### Streaming decompression

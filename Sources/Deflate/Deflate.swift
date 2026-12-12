@@ -47,7 +47,20 @@ public enum Deflate {
         return StreamingInflate(wrapper: wrapper, maxOutput: maxOutput, maxRatio: maxRatio)
     }
 
+    /// Create a streaming compressor for the given level and wrapper.
+    ///
+    /// - Parameters:
+    ///   - level: Compression level, 0 (stored) through 9 (best).
+    ///   - wrapper: The wrapper to write.
+    /// - Returns: A new `StreamingDeflate` ready to accept input.
+    public static func streamingDeflate(level: Int, wrapper: Wrapper) -> StreamingDeflate {
+        return StreamingDeflate(level: level, wrapper: wrapper)
+    }
+
     /// Compress bytes into a complete stream.
+    ///
+    /// This is a single feed of the streaming encoder, so the one-shot and
+    /// streaming paths share one code path and cannot drift.
     ///
     /// - Parameters:
     ///   - data: The bytes to compress.
@@ -59,15 +72,10 @@ public enum Deflate {
         guard (0...9).contains(level) else {
             throw DeflateError.malformed("level \(level) out of range 0...9")
         }
-        let raw = DeflateEncoder(input: data, level: level).encode()
-        switch wrapper {
-        case .raw:
-            return raw
-        case .zlib:
-            return Wrappers.zlibEncode(raw, input: data)
-        case .gzip:
-            return Wrappers.gzipEncode(raw, input: data)
-        }
+        let stream = StreamingDeflate(level: level, wrapper: wrapper)
+        try stream.feed(data)
+        try stream.finish()
+        return stream.drain()
     }
 }
 

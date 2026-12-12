@@ -42,6 +42,33 @@ final class READMEExampleTests: XCTestCase {
         XCTAssertEqual(out, input)
     }
 
+    // README "Streaming compression": feed chunks, drain, finish.
+    func testStreamingCompression() throws {
+        let input = Array(String(repeating: "streaming compression in chunks. ",
+                                 count: 100).utf8)
+        // Split the input into small chunks, as the README example does.
+        var chunks: [[UInt8]] = []
+        var i = 0
+        while i < input.count {
+            let end = min(i + 7, input.count)
+            chunks.append(Array(input[i ..< end]))
+            i = end
+        }
+        var out: [UInt8] = []
+        let stream = Deflate.streamingDeflate(level: 6, wrapper: .zlib)
+        for chunk in chunks {
+            try stream.feed(chunk)
+            out += stream.drain()
+        }
+        try stream.finish()
+        out += stream.drain()
+        XCTAssertTrue(stream.isComplete)
+        // The streamed bytes must be a valid zlib stream that decodes to the
+        // input, and must match the one-shot encoder exactly (no flush).
+        XCTAssertEqual(out, try Deflate.deflate(input, level: 6, wrapper: .zlib))
+        XCTAssertEqual(try Deflate.inflate(out, wrapper: .zlib), input)
+    }
+
     // README "Limits against decompression bombs": maxOutput is enforced.
     func testMaxOutputLimit() throws {
         let input = Array(String(repeating: "a", count: 10_000).utf8)
