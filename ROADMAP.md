@@ -54,3 +54,22 @@ Done when:
 - `scripts/gen-fixtures.py --verify` also has Python's `zlib` decode a committed sample of flushed streaming output (at least one stream per wrapper, with flushes at uneven offsets).
 - The full fuzz (`FUZZ_COUNT=100000 swift test --filter M3Tests`) has been run on the final commit, in release mode, and `STATUS.md` records its count and time with no crash or hang.
 - Every source file is under 400 lines, and `v0.2.0` is tagged on a commit whose CI is green on both platforms. Then list "Move to BITS-Freeware" under Needs the Maintainer again.
+
+## M8: Meet the M7 gates, 0.2.1
+Added 2026-12-12. `v0.2.0` was tagged before three of M7's "Done when" lines were met. `docs/PERF.md` records them:
+- Decompression runs at about 31 MiB/s against zlib's 2,661 to 2,839, which is 1/90 of zlib. The gate is 1/15, so at least about 190 MiB/s on that Mac.
+- Level-1 compression runs at 42.7 MiB/s against zlib's 168, which is 1/3.9. The gate is 1/3, so at least 56 MiB/s.
+- Levels 6 and 9 come out 3.72% bigger than zlib's on the benchmark data, and they're almost the same size as level 1, so lazy matching is barely changing anything.
+
+The tag can't be moved, so meet the gates and release 0.2.1. Work from measurement, not guesses:
+
+1. **Profile first.** Add a release-mode microbenchmark for each stage on the same 50 MiB data: Huffman decode alone, copying matches alone, Adler-32 and CRC-32 alone, and the match finder alone. Record the numbers in `docs/PERF.md` before changing anything, and after every step.
+2. **A fast decode loop.** `BitReader.ensure` loads one byte per pass, every `decode` call goes through `throws` and string-matched `catch`, the table entries are enums with payloads, and `emit` appends one byte at a time. Build the Huffman tables so a table index is the raw least-significant-first bits (reverse each code once when you build the table, never per symbol). Pack each entry into one integer (symbol, length, and a sub-table flag). Refill the 64-bit buffer eight bytes at a time. Add a fast loop that runs while at least 8 input bytes and 258 output bytes are left, with no `throws` and no bounds-checked appends inside it, writing through `withUnsafeMutableBufferPointer` into an output buffer sized ahead of time, and fall back to the careful loop near the ends. Copy a match with non-overlapping block copies when the distance is at least the length.
+3. **Checksums.** Adler-32 with deferred modulo over blocks (already the 5,552-byte rule) and CRC-32 by slicing-by-8, each checked against zlib's value on every fixture.
+4. **The match finder.** Use zlib's hash of three bytes with `head` and `prev` arrays sized once and reused, and compare matches eight bytes at a time. Then check why lazy matching barely changes the output size: on this data, levels 6 and 9 must come out within 3% of zlib's size, and smaller than level 1.
+5. **Release 0.2.1.** Record the final release-mode numbers next to zlib's in `docs/PERF.md`, add a `CHANGELOG.md` entry, run the full fuzz again, and tag `v0.2.1`.
+
+Done when:
+- `docs/PERF.md` shows release-mode decompression of the 50 MiB data at no less than 1/15 of zlib's throughput, and level-1 compression at no less than 1/3 of zlib's level 1, measured in uncompressed bytes per second on the same Mac.
+- The size test also runs on the 50 MiB benchmark data: levels 6 and 9 within 3% of zlib's size at the same level, and both smaller than level 1.
+- Every M7 test still passes, the full fuzz (`FUZZ_COUNT=100000`, release mode) is recorded in `STATUS.md` for the final commit, every source file is under 400 lines, and `v0.2.1` is tagged on a commit whose CI is green on both platforms. Then change "Move to BITS-Freeware" under Needs the Maintainer to name `v0.2.1`.
