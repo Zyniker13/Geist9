@@ -10,15 +10,17 @@ import Foundation
 /// codes). Every bit-extension of a code is filled in its table, so a decode
 /// is one or two peeks and one advance.
 struct HuffmanCode {
-    /// A primary-table entry: either a decoded symbol (with its code length)
-    /// or a pointer to a second-level table.
-    private enum Entry {
-        case symbol(Int, length: Int)
-        case table(Int)
-    }
-
+    /// A primary-table entry, packed into one integer:
+    /// - bits 0...8: the symbol (0...287), or the second-level table index
+    ///   for a table entry.
+    /// - bits 9...12: the code length (0...15).
+    /// - bit 13: 1 when the entry points at a second-level table.
+    ///
+    /// Packing avoids the per-symbol enum switch of the old `Entry` type.
+    private static let tableFlag = 1 << 13
+    private static let lengthShift = 9
     /// Primary table, indexed by the first `primaryWidth` bits of the code.
-    private let primary: [Entry]
+    private let primary: [Int]
     /// Second-level tables, indexed by the bits after the first
     /// `primaryWidth`. Each entry is the symbol, or -1 if unused.
     private let secondary: [[Int]]
@@ -64,9 +66,9 @@ struct HuffmanCode {
             // The only valid code is 0 (one bit). Index 0 decodes it; index 1
             // (code 1) is invalid. A 0-width second-level table makes the
             // decode throw "invalid Huffman code" without peeking extra bits.
-            var p = [Entry](repeating: .table(0), count: 2)
+            var p = [Int](repeating: Self.tableFlag, count: 2)
             for (s, len) in codeLengths.enumerated() where len > 0 {
-                p[0] = .symbol(s, length: 1)
+                p[0] = s | (1 << Self.lengthShift)
             }
             primary = p
             secondary = [[-1]]
@@ -105,7 +107,7 @@ struct HuffmanCode {
         // longer codes go to second-level tables. A width of 9 covers the
         // common case (fixed codes are at most 8 bits) with no second level.
         let width = min(maxLen, 9)
-        var p = [Entry](repeating: .table(0), count: 1 << width)
+        var p = [Int](repeating: Self.tableFlag, count: 1 << width)
         var sec: [[Int]] = []
         var secW = [Int]()
         var nextCode = firstCode
@@ -116,8 +118,9 @@ struct HuffmanCode {
                 // Fill every bit-extension of this code in the primary table.
                 let base = c << (width - len)
                 let span = 1 << (width - len)
+                let entry = s | (len << Self.lengthShift)
                 for i in 0..<span {
-                    p[base + i] = .symbol(s, length: len)
+                    p[base + i] = entry
                 }
             } else {
                 // The code is longer than the primary width. The first
@@ -143,7 +146,7 @@ struct HuffmanCode {
                 for i in 0..<span {
                     sec[hi][base + i] = s
                 }
-                p[hi] = .table(hi)
+                p[hi] = Self.tableFlag | hi
             }
         }
         primary = p
@@ -182,20 +185,26 @@ struct HuffmanCode {
             throw DeflateError.malformed("ran out of bits in Huffman code")
         }
         let idx = Int(v) << (primaryWidth - avail)
-        switch primary[idx] {
-        case let .symbol(symbol, length):
+        let entry = primary[idx]
+        if entry & Self.tableFlag == 0 {
+            // A symbol entry: the low bits are the symbol, bits 9...12 the
+            // code length.
+            let symbol = entry & 0x1FF
+            let length = (entry >> Self.lengthShift) & 0xF
             do {
                 try reader.commit(length)
             } catch DeflateError.malformed(let msg) where msg == "ran out of bits" {
                 throw DeflateError.malformed("ran out of bits in Huffman code")
             }
             return symbol
-        case let .table(index):
-            // The code is longer than the primary width. The secondary table
+        } else {
+            // The code is longer than the primary width. The low bits of the
+            // entry are the second-level table index. The secondary table
             // is `secW` bits wide and is indexed by the bits after the
             // primary prefix, left-aligned to `secW` bits. Peek the full
             // code width (primary + secondary) and take the bottom secW bits.
             // Same end-of-stream rule: peek only what is left.
+            let index = entry & 0x1FF
             guard index < secondaryWidths.count else {
                 throw DeflateError.malformed("invalid Huffman code")
             }
