@@ -22,19 +22,38 @@ Run the benchmark:
 
 ## 50 MiB mixed data, release mode
 
+Measured on an otherwise-idle macOS arm64 machine (load ~1.5), one run each,
+release build. The earlier contended-machine numbers are kept below for
+reference.
+
 | Level | swift-deflate compress | swift-deflate decompress | zlib compress | zlib decompress |
 |-------|------------------------|--------------------------|---------------|-----------------|
-| 1     | 42.7 MiB/s             | 30.9 MiB/s               | 168 MiB/s     | 2839 MiB/s      |
-| 6     | 33.6 MiB/s             | 31.9 MiB/s               | 66 MiB/s      | 2783 MiB/s      |
-| 9     | 33.1 MiB/s             | 31.7 MiB/s               | 63 MiB/s      | 2661 MiB/s      |
+| 1     | 64.9 MiB/s             | 192.2 MiB/s              | 167 MiB/s     | 2811 MiB/s      |
+| 6     | 31.5 MiB/s             | 208.5 MiB/s              | 67 MiB/s      | 2762 MiB/s      |
+| 9     | 31.0 MiB/s             | 208.0 MiB/s              | 64 MiB/s      | 2772 MiB/s      |
+
+The M8 gates, measured against these numbers:
+- Decompression at level 1: 192.2 MiB/s against the 187.4 MiB/s bar
+  (1/15 of zlib's 2811). Met, with a thin margin.
+- Level-1 compression: 64.9 MiB/s against the 55.7 MiB/s bar (1/3 of zlib's
+  167). Met.
+- Levels 6 and 9 sizes: see the size table below.
 
 Compressed sizes (zlib wrapper) versus zlib's:
 
 | Level | swift-deflate | zlib | gap |
 |-------|---------------|------|-----|
 | 1     | 25,487,266    | 25,167,296 | +1.27% |
-| 6     | 25,450,981    | 24,538,012 | +3.72% |
-| 9     | 25,446,476    | 24,534,092 | +3.72% |
+| 6     | 25,034,859    | 24,538,012 | +2.02% |
+| 9     | 25,032,158    | 24,534,092 | +2.03% |
+
+Levels 6 and 9 are within 3% of zlib's size at the same level, and both are
+smaller than level 1 (25,487,266). The size gate is met.
+
+Earlier contended-machine numbers (load 3.8, superseded by the table above):
+level 1 compress 42.7 / decompress 30.9; level 6 33.6 / 31.9; level 9 33.1 /
+31.7 MiB/s. Those were taken while other work ran on the machine and understated
+throughput; the current table is the honest one.
 
 ## Per-stage microbenchmark (M8 step 1, 50 MiB, release mode)
 

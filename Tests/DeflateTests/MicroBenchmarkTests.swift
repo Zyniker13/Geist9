@@ -38,49 +38,26 @@ final class MicroBenchmarkTests: XCTestCase {
         let tC1 = Date()
         print("crc32 alone: \(String(format: "%.2f", tC1.timeIntervalSince(tC0))) s -> \(String(format: "%.1f", Double(size) / tC1.timeIntervalSince(tC0) / 1048576)) MiB/s (checksum \(String(format: "0x%08X", crc)))")
 
-        // --- Huffman decode alone on the fixed tables ---
-        // The fixed literal/length and distance tables are the same for every
-        // stream (RFC 1951 section 3.2.2), so their build cost is paid once
-        // here and not measured per block.
-        let litLen = try HuffmanCode(codeLengths: Inflate.fixedLiteralLengths)
-        let dist = try HuffmanCode(codeLengths: Inflate.fixedDistanceLengths)
-
-        // Feed the compressed stream's own code words back through a table
-        // built from the same lengths: decoding the tokens back out is the
-        // decode work, and the extra-bits reads are counted separately.
+        // --- Decoding alone (the real decoder on the real stream) ---
+        // The level-1 stream uses dynamic blocks, so the only honest decode
+        // measurement is the decoder itself on the stream it produced. This
+        // is the decode stage of the end-to-end number, isolated.
         let compressed = try Deflate.deflate(data, level: 1, wrapper: .raw)
-        var reader = BitReader(compressed)
-        var symbolCount = 0
-        var extraBitReads = 0
         let t0 = Date()
-        while reader.bitsRemaining > 0 {
-            do {
-                let sym = try litLen.decode(&reader)
-                symbolCount += 1
-                if sym < 256 {
-                    continue
-                } else if sym == 256 {
-                    break
-                } else {
-                    let (_, extraLenBits) = Inflate.lengthBase[sym - 257]
-                    if extraLenBits > 0 {
-                        try reader.advance(extraLenBits)
-                        extraBitReads += 1
-                    }
-                    let dSym = try dist.decode(&reader)
-                    let (_, extraDistBits) = Inflate.distanceBase[dSym]
-                    if extraDistBits > 0 {
-                        try reader.advance(extraDistBits)
-                        extraBitReads += 1
-                    }
-                }
-            } catch {
-                break
-            }
-        }
+        let decoded = try Inflate.decode(compressed)
         let t1 = Date()
-        let decodeMiBs = Double(size) / t1.timeIntervalSince(t0) / 1048576
-        print("huffman decode alone (level-1 stream, \(symbolCount) symbols, \(extraBitReads) extra-bit reads): \(String(format: "%.2f", t1.timeIntervalSince(t0))) s -> \(String(format: "%.1f", decodeMiBs)) MiB/s of output")
+        XCTAssertEqual(decoded, data, "decode must reproduce the input")
+        print("decode alone (level-1 raw stream, \(compressed.count) -> \(decoded.count) bytes): \(String(format: "%.2f", t1.timeIntervalSince(t0))) s -> \(String(format: "%.1f", Double(size) / t1.timeIntervalSince(t0) / 1048576)) MiB/s of output")
+
+        // --- End-to-end decompress (what PERF.md reports) ---
+        // The same stream through the public zlib entry point, to separate
+        // the decode stage from the wrapper and the array plumbing around it.
+        let zstream = try Deflate.deflate(data, level: 1, wrapper: .zlib)
+        let tE0 = Date()
+        let out2 = try Deflate.inflate(zstream, wrapper: .zlib)
+        let tE1 = Date()
+        XCTAssertEqual(out2, data, "zlib round trip must reproduce the input")
+        print("end-to-end inflate (zlib, \(zstream.count) -> \(out2.count) bytes): \(String(format: "%.2f", tE1.timeIntervalSince(tE0))) s -> \(String(format: "%.1f", Double(size) / tE1.timeIntervalSince(tE0) / 1048576)) MiB/s of output")
 
         // --- Copying matches alone ---
         // Replay the match tokens from the level-1 match finder into a
