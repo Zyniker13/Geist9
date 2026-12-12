@@ -61,17 +61,31 @@ enum Adler32 {
 
 /// CRC-32 (RFC 1952 section 6.3), the polynomial used by zlib and gzip.
 ///
-/// Uses a table-driven implementation with the reflected polynomial
-/// 0xEDB88320.
+/// Uses a slicing-by-8 implementation with the reflected polynomial
+/// 0xEDB88320: eight tables of 256 entries, each holding the CRC of one byte
+/// shifted through 0...7 bit positions, so eight input bytes advance the
+/// CRC in one pass instead of eight.
 enum CRC32 {
-    private static let table: [UInt32] = {
-        var t = [UInt32](repeating: 0, count: 256)
+    /// Eight slicing tables. `table[0]` is the standard byte-at-a-time table
+    /// (`table[0][b]` is the CRC of the byte `b` pushed through 8 rounds);
+    /// `table[k]` for k = 1...7 is built by chaining `table[k-1]` through one
+    /// more byte step, so the 8-byte pass indexes table[7]...table[0].
+    private static let table: [[UInt32]] = {
+        var t = [[UInt32]](repeating: [UInt32](repeating: 0, count: 256), count: 8)
+        // table[0]: the byte-at-a-time table.
         for i in 0..<256 {
             var c = UInt32(i)
             for _ in 0..<8 {
                 c = (c & 1) != 0 ? (0xEDB88320 ^ (c >> 1)) : (c >> 1)
             }
-            t[i] = c
+            t[0][i] = c
+        }
+        // table[k] = table[0] chained through one more byte step of table[k-1].
+        for k in 1..<8 {
+            for i in 0..<256 {
+                let prev = t[k - 1][i]
+                t[k][i] = t[0][Int(prev & 0xFF)] ^ (prev >> 8)
+            }
         }
         return t
     }()
@@ -79,8 +93,26 @@ enum CRC32 {
     /// Compute the CRC-32 of `data`.
     static func checksum(_ data: [UInt8]) -> UInt32 {
         var crc: UInt32 = 0xFFFFFFFF
-        for byte in data {
-            crc = table[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+        var i = 0
+        let n = data.count
+        // Eight bytes per pass while at least 8 remain. For a reflected CRC
+        // the low byte of the running CRC indexes table[7], the next byte
+        // table[6], and so on; the last four bytes index tables 3...0.
+        while i + 8 <= n {
+            crc = table[7][Int(crc & 0xFF) ^ Int(data[i])]
+                ^ table[6][Int((crc >> 8) & 0xFF) ^ Int(data[i + 1])]
+                ^ table[5][Int((crc >> 16) & 0xFF) ^ Int(data[i + 2])]
+                ^ table[4][Int((crc >> 24) & 0xFF) ^ Int(data[i + 3])]
+                ^ table[3][Int(data[i + 4])]
+                ^ table[2][Int(data[i + 5])]
+                ^ table[1][Int(data[i + 6])]
+                ^ table[0][Int(data[i + 7])]
+            i += 8
+        }
+        // Tail: the remaining bytes, one at a time.
+        while i < n {
+            crc = table[0][Int((crc ^ UInt32(data[i])) & 0xFF)] ^ (crc >> 8)
+            i += 1
         }
         return crc ^ 0xFFFFFFFF
     }
@@ -91,11 +123,25 @@ enum CRC32 {
     /// Update a running CRC-32 state with more data.
     /// The state is the raw CRC (before the final XOR with 0xFFFFFFFF).
     /// Use `initial()` to start, and XOR the result with 0xFFFFFFFF to get
-    /// the final checksum.
+    /// the final checksum. Uses the same slicing-by-8 pass as `checksum`.
     static func update(_ state: UInt32, _ data: [UInt8]) -> UInt32 {
         var crc = state
-        for byte in data {
-            crc = table[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+        var i = 0
+        let n = data.count
+        while i + 8 <= n {
+            crc = table[7][Int(crc & 0xFF) ^ Int(data[i])]
+                ^ table[6][Int((crc >> 8) & 0xFF) ^ Int(data[i + 1])]
+                ^ table[5][Int((crc >> 16) & 0xFF) ^ Int(data[i + 2])]
+                ^ table[4][Int((crc >> 24) & 0xFF) ^ Int(data[i + 3])]
+                ^ table[3][Int(data[i + 4])]
+                ^ table[2][Int(data[i + 5])]
+                ^ table[1][Int(data[i + 6])]
+                ^ table[0][Int(data[i + 7])]
+            i += 8
+        }
+        while i < n {
+            crc = table[0][Int((crc ^ UInt32(data[i])) & 0xFF)] ^ (crc >> 8)
+            i += 1
         }
         return crc
     }
