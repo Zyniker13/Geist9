@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M8 (Meet the M7 gates, 0.2.1). v0.2.0 was tagged with decompression at 1/90 of zlib (gate 1/15), level 1 at 1/3.9 (gate 1/3), and levels 6 and 9 at +3.72% (gate 3%); see ROADMAP M8.
-- **Last done:** M7 step 5 — CHANGELOG 0.2.0 entry, README streaming-encoder guide (verified by `READMEExampleTests`), release fuzz `FUZZ_COUNT=100000` on the final commit (100,000 iterations, 0 crashes, 3.9 s), tag `v0.2.0`.
-- **Next step:** M8 step 1, profile each stage in release mode.
+- **Last done:** M8 roadmap landed (PR #4, `8cfbe12`). Step 1 microbenchmark written (`MicroBenchmarkTests.swift`, MICRO_BENCH=1, release mode) and running on 50 MiB data.
+- **Next step:** Record the stage numbers in `docs/PERF.md` (before changing anything), then step 2 (fast decode loop).
 - **Blocked on:** nothing.
 
 ## M3 notes

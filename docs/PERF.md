@@ -36,6 +36,27 @@ Compressed sizes (zlib wrapper) versus zlib's:
 | 6     | 25,450,981    | 24,538,012 | +3.72% |
 | 9     | 25,446,476    | 24,534,092 | +3.72% |
 
+## Per-stage microbenchmark (M8 step 1, 50 MiB, release mode)
+
+Stage timings on the 50 MiB benchmark data, before any M8 optimization. Each
+stage reports its own throughput in MiB/s of the work it did.
+
+| Stage | Throughput | Notes |
+|-------|-----------|-------|
+| Match finder level 1 | 161.1 MiB/s of input | 21.3 M tokens (17.4 M literals, 3.8 M matches), 0.31 s |
+| Match finder level 6 | 45.0 MiB/s of input | 21.0 M tokens, 1.11 s |
+| Match finder level 9 | 43.0 MiB/s of input | 21.0 M tokens, 1.16 s |
+| Adler-32 alone | 3535.8 MiB/s | 0.01 s |
+| CRC-32 alone | 600.0 MiB/s | 0.08 s |
+| Copy matches alone | 1168.6 MiB/s of output | 35.0 M bytes copied from tokens |
+| Plain append alone | 2155.1 MiB/s | 50 MiB append |
+
+Reading: the match finder at levels 6 and 9 (~45 MiB/s) and the decode loop
+are the bottlenecks. Checksums and the memory copies are not. The Huffman
+decode stage needs the stream's own dynamic tables to measure (a fixed-table
+decode of a dynamic block is invalid), so its number is added once step 2
+rewrites the decode loop.
+
 ## Per-level matcher parameters
 
 The matcher follows zlib's design. Levels 1 to 3 are greedy: they take the
