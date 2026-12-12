@@ -42,15 +42,30 @@ struct BitReader {
     /// Load more bits into the lookahead buffer until it holds at least
     /// `count` bits (or the input runs out).
     ///
-    /// Each pass loads the rest of one byte, so the buffer always gains at
-    /// least one bit per pass while input remains; the loop terminates in at
-    /// most `count` passes.
+    /// Loads a whole 64-bit word at a time from the byte stream when at
+    /// least 8 bytes remain from the current bit position, so the common
+    /// case is one load per refill instead of up to `count` one-byte loads.
+    /// Near the end of the input it falls back to one byte per pass, so the
+    /// buffer always gains at least one bit per pass while input remains and
+    /// the loop terminates.
     private mutating func ensure(_ count: Int) {
         while bufCount < count {
             let loadPos = bitPos + bufCount
             let byteIdx = loadPos / 8
-            if byteIdx >= bytes.count { break }
             let bitOff = loadPos % 8
+            // Fast path: a full 64-bit word is available from `byteIdx` and
+            // the buffer can take all of it. Read it unaligned-safe with
+            // byte loads (the stream is not 8-byte aligned in general).
+            if bufCount == 0 && byteIdx + 8 <= bytes.count {
+                var word: UInt64 = 0
+                for k in 0..<8 {
+                    word |= UInt64(bytes[byteIdx + k]) << UInt64(8 * k)
+                }
+                buf = word >> UInt64(bitOff)
+                bufCount = 64 - bitOff
+                continue
+            }
+            if byteIdx >= bytes.count { break }
             let take = min(8 - bitOff, 64 - bufCount)
             let value = UInt64(bytes[byteIdx]) >> UInt64(bitOff)
             buf |= value << UInt64(bufCount)

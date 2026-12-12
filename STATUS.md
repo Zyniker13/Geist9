@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Step 1 done (microbenchmark + honest numbers); step 2 (fast decode loop) next.
-- **Last done:** M8 step 1 — `MicroBenchmarkTests.swift` (MICRO_BENCH=1, release) measuring each stage on 50 MiB data; corrected the decode stage to use the real decoder. On an idle machine: decode alone 216.7 MiB/s, end-to-end inflate 199.1 MiB/s, level-1 decompress 192.2, level-1 compress 64.9. Gates met but decompression margin is thin (192 vs 187). Sizes L6/L9 +2.02%/+2.03% (within 3%). Recorded in `docs/PERF.md` (`4f94762`).
-- **Next step:** M8 step 2 — fast decode loop to widen the decompression margin above the thin 192-vs-187.
+- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Step 1 done; step 2 (fast decode loop) in progress.
+- **Last done:** M8 step 2 first slice — `BitReader.ensure` now loads a whole 64-bit word per refill instead of one byte per pass. Level-1 decompress 192.2 -> 199.7 MiB/s (margin over the 187 bar now +6.7%). Targeted tests (M1, BitWriter, M3 incl. the 163 s streaming test) pass; full check.sh gate running.
+- **Next step:** M8 step 2 continued — pack the Huffman table entry into one integer and add a fast decode loop, then re-measure.
 - **Blocked on:** nothing.
 
 ## M3 notes
