@@ -39,6 +39,43 @@ struct BitReader {
         bitsRemaining >= count
     }
 
+    /// Fill the lookahead buffer to at least `count` bits and return the top
+    /// `count` bits reversed to MSB-first, without consuming them.
+    ///
+    /// Unlike `peekFill`, this does not throw: the caller must guarantee at
+    /// least `count` bits remain (via `hasBits`). It is the fast path used by
+    /// the decode loop while the input is comfortably long; near the ends the
+    /// careful throwing `peekFill` is used instead.
+    mutating func peekFillFast(_ count: Int) -> UInt32 {
+        ensure(count)
+        let raw = buf & ((UInt64(1) << UInt64(count)) - 1)
+        return UInt32(Self.reverseBits(raw, count))
+    }
+
+    /// Consume `count` bits from the lookahead buffer without checking.
+    ///
+    /// The caller must guarantee at least `count` bits remain. This is the
+    /// fast-path counterpart of `commit`.
+    mutating func commitFast(_ count: Int) {
+        buf >>= UInt64(count)
+        bufCount -= count
+        bitPos += count
+    }
+
+    /// Read `count` bits least-significant-first without throwing.
+    ///
+    /// The caller must guarantee at least `count` bits remain. This is the
+    /// fast-path counterpart of `readBitsLSB`, used by the decode loop while
+    /// the input is comfortably long.
+    mutating func readBitsLSBFast(_ count: Int) -> UInt32 {
+        ensure(count)
+        let value = buf & ((UInt64(1) << UInt64(count)) - 1)
+        buf >>= UInt64(count)
+        bufCount -= count
+        bitPos += count
+        return UInt32(value)
+    }
+
     /// Load more bits into the lookahead buffer until it holds at least
     /// `count` bits (or the input runs out).
     ///

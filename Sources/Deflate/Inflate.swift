@@ -229,11 +229,35 @@ struct Inflate {
 
     /// Decode literal/length and distance symbols until the end-of-block
     /// symbol (256).
+    ///
+    /// While at least 32 input bits remain — comfortably more than any single
+    /// code plus its extra bits — a fast loop decodes symbols with
+    /// `decodeFast`, which does not throw and does not bounds-check the
+    /// output writes. Below that, or on the first invalid code, it falls back
+    /// to the careful throwing loop, which handles short and malformed input.
     private mutating func decodeSymbols(litLen: HuffmanCode, dist: HuffmanCode) throws {
+        // Fast loop: no throws, no bounds-checked appends. Runs while the
+        // input is long enough that decodeFast's unchecked peeks are safe.
+        // 64 bits covers the worst-case match (a 15-bit length code + 5 extra
+        // + a 15-bit distance code + 13 extra = 48 bits) with room to spare.
+        while reader.bitsRemaining >= 64 {
+            let sym = litLen.decodeFast(&reader)
+            if sym < 0 { break } // invalid code: fall back to the careful loop
+            if sym < 256 {
+                ensureCapacity(pos + 1)
+                buffer.ptr[pos] = UInt8(sym)
+                pos += 1
+            } else if sym == 256 {
+                return
+            } else {
+                try emitCopyFast(sym: sym, dist: dist)
+            }
+        }
+        // Careful loop: the throwing path for the ends of the stream and any
+        // input the fast loop declined.
         while true {
             let sym = try litLen.decode(&reader)
             if sym < 256 {
-                // Inline the literal write to avoid a per-symbol function call.
                 ensureCapacity(pos + 1)
                 buffer.ptr[pos] = UInt8(sym)
                 pos += 1
@@ -242,6 +266,51 @@ struct Inflate {
             } else {
                 try emitCopy(sym: sym, dist: dist)
             }
+        }
+    }
+
+    /// Emit a back-reference copy from the fast loop. Reads the length and
+    /// distance with `decodeFast` (safe because the caller guarantees at
+    /// least 32 input bits, more than any code plus its extra bits), then
+    /// copies with the same non-overlapping/overlapping split as `emitCopy`.
+    private mutating func emitCopyFast(sym: Int, dist: HuffmanCode) throws {
+        guard (257...285).contains(sym) else {
+            throw DeflateError.malformed("invalid length code \(sym)")
+        }
+        let (length, extraLenBits) = Self.lengthBase[sym - 257]
+        var len = length
+        if extraLenBits > 0 {
+            len += Int(reader.readBitsLSBFast(extraLenBits))
+        }
+        let dSym = dist.decodeFast(&reader)
+        guard dSym >= 0 else {
+            throw DeflateError.malformed("ran out of bits in Huffman code")
+        }
+        let (dBase, extraDistBits) = Self.distanceBase[dSym]
+        var distance = dBase
+        if extraDistBits > 0 {
+            distance += Int(reader.readBitsLSBFast(extraDistBits))
+        }
+        guard distance <= pos else {
+            throw DeflateError.malformed("distance \(distance) exceeds output so far")
+        }
+        ensureCapacity(pos + len)
+        let src = pos - distance
+        let base = buffer.ptr
+        if distance >= len {
+            memcpy(base + pos, base + src, len)
+            pos += len
+        } else {
+            memcpy(base + pos, base + src, distance)
+            var d = pos + distance
+            var s = pos
+            let rem = len - distance
+            for _ in 0..<rem {
+                base[d] = base[s]
+                d += 1
+                s += 1
+            }
+            pos += len
         }
     }
 
@@ -298,46 +367,4 @@ struct Inflate {
         }
 
     }
-
-    // MARK: - Fixed code tables (RFC 1951 section 3.2.6)
-
-    /// Code lengths for the fixed literal/length alphabet.
-    static let fixedLiteralLengths: [Int] = {
-        var l = [Int](repeating: 0, count: 288)
-        for s in 0...143 { l[s] = 8 }
-        for s in 144...255 { l[s] = 9 }
-        for s in 256...279 { l[s] = 7 }
-        for s in 280...287 { l[s] = 8 }
-        return l
-    }()
-
-    /// Code lengths for the fixed distance alphabet (all 5 bits).
-    static let fixedDistanceLengths: [Int] = {
-        var l = [Int](repeating: 0, count: 30)
-        for s in 0...29 { l[s] = 5 }
-        return l
-    }()
-
-    /// The order in which code-length code lengths are stored (RFC 1951
-    /// section 3.2.7).
-    static let codeLengthOrder = [
-        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
-    ]
-
-    /// (base length, extra bits) for length codes 257...285 (29 entries).
-    /// RFC 1951 section 3.2.5.
-    static let lengthBase: [(Int, Int)] = [
-        (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (10, 0),
-        (11, 1), (13, 1), (15, 1), (17, 1), (19, 2), (23, 2), (27, 2), (31, 2),
-        (35, 3), (43, 3), (51, 3), (59, 3), (67, 4), (83, 4), (99, 4), (115, 4),
-        (131, 5), (163, 5), (195, 5), (227, 5), (258, 0),
-    ]
-
-    /// (base distance, extra bits) for distance codes 0...29.
-    static let distanceBase: [(Int, Int)] = [
-        (1, 0), (2, 0), (3, 0), (4, 0), (5, 1), (7, 1), (9, 2), (13, 2),
-        (17, 3), (25, 3), (33, 4), (49, 4), (65, 5), (97, 5), (129, 6), (193, 6),
-        (257, 7), (385, 7), (513, 8), (769, 8), (1025, 9), (1537, 9), (2049, 10), (3073, 10),
-        (4097, 11), (6145, 11), (8193, 12), (12289, 12), (16385, 13), (24577, 13),
-    ]
 }

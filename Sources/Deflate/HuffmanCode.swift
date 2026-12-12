@@ -261,4 +261,37 @@ struct HuffmanCode {
         }
         return codes
     }
+
+    /// Decode the next code without throwing, for the fast decode loop.
+    ///
+    /// The caller must guarantee at least `primaryWidth` bits remain in
+    /// `reader` (and, for a second-level code, `primaryWidth + secW`). On
+    /// success it commits the code and returns the symbol. It returns -1 if
+    /// the bits do not form a valid code, so the caller can fall back to the
+    /// careful throwing `decode` near the ends of the stream.
+    ///
+    /// - Returns: the decoded symbol, or -1 for an invalid code.
+    @discardableResult
+    func decodeFast(_ reader: inout BitReader) -> Int {
+        let v = reader.peekFillFast(primaryWidth)
+        let idx = Int(v)
+        let entry = primary[idx]
+        if entry & Self.tableFlag == 0 {
+            let symbol = entry & 0x1FF
+            let length = (entry >> Self.lengthShift) & 0xF
+            reader.commitFast(length)
+            return symbol
+        }
+        // Second-level code.
+        let index = entry & 0x1FF
+        guard index < secondaryWidths.count else { return -1 }
+        let secW = secondaryWidths[index]
+        let full = reader.peekFillFast(primaryWidth + secW)
+        let offset = Int(full) & ((1 << secW) - 1)
+        guard offset < secondary[index].count else { return -1 }
+        let symbol = secondary[index][offset]
+        if symbol < 0 { return -1 }
+        reader.commitFast(symbolLengths[symbol])
+        return symbol
+    }
 }
