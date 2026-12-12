@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Steps 1-4 done; step 5 (release 0.2.1) in progress.
-- **Last done:** M8 step 5 started — CHANGELOG 0.2.1 entry written; release fuzz `FUZZ_COUNT=100000` on the current commit: 100,000 iterations, 0 crashes, 2.77 s (20,185 decoded, 79,815 errored). All gates met: L1 compress 68.9 (gate 56), L1 decompress 213.8 (gate 187), sizes L6/L9 +2.02%/+2.03% (gate 3%).
-- **Next step:** Commit CHANGELOG + STATUS, confirm CI green on the final commit, tag v0.2.1, and update "Move to BITS-Freeware" to name v0.2.1.
+- **Current milestone:** M8 done — 0.2.1 tagged (`v0.2.1` on `787e800`, CI green on macos-latest + ubuntu-latest, run 48931677770).
+- **Last done:** M8 step 5 — CHANGELOG 0.2.1, release fuzz `FUZZ_COUNT=100000` on the final commit (100,000 iterations, 0 crashes, 2.77 s), tag `v0.2.1`. All gates met: L1 compress 68.9 (gate 56), L1 decompress 213.8 (gate 187), sizes L6/L9 +2.02%/+2.03% (gate 3%).
+- **Next step:** Nothing to build. "Move to BITS-Freeware" is under Needs the Maintainer.
 - **Blocked on:** nothing.
 
 ## M3 notes
@@ -45,3 +45,4 @@
 - 2026-12-12: M8 step 3 — CRC-32 slicing-by-8 (eight tables, eight bytes per pass). 600 -> 2472 MiB/s, same value; 390 fixtures (gzip verifies CRC against zlib) and a direct probe match zlib.crc32. Adler-32 already deferred-modulo, unchanged. Pushed as 0f17411.
 - 2026-12-12: M8 step 4 — measured the match finder. The eight-byte match compare regressed it (L1 161 -> 132 MiB/s) because the matches here are short, so it was reverted; head/prev allocation is once per encode, not a bottleneck. Left as is; no gate depends on it (L1 compress 68.9 vs the 55.7 gate, sizes within 3%). Recorded in `docs/PERF.md`. Pushed as a63b853.
 - 2026-12-12: M8 step 5 — CHANGELOG 0.2.1 entry; release fuzz `FUZZ_COUNT=100000` on the final commit: 100,000 iterations, 0 crashes, 2.77 s. Tagging v0.2.1 on green CI next.
+- 2026-12-12: M8 step 5 — tag `v0.2.1` on `787e800` with CI green on macos-latest + ubuntu-latest (run 48931677770). M8 complete. "Move to BITS-Freeware" under Needs the Maintainer names v0.2.1.
