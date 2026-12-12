@@ -23,19 +23,19 @@ Run the benchmark:
 ## 50 MiB mixed data, release mode
 
 Measured on an otherwise-idle macOS arm64 machine (load ~1.5), one run each,
-release build. The earlier contended-machine numbers are kept below for
-reference.
+release build, after the M8 step-2 decode work. The earlier contended-machine
+numbers are kept below for reference.
 
 | Level | swift-deflate compress | swift-deflate decompress | zlib compress | zlib decompress |
 |-------|------------------------|--------------------------|---------------|-----------------|
-| 1     | 64.9 MiB/s             | 192.2 MiB/s              | 167 MiB/s     | 2811 MiB/s      |
-| 6     | 31.5 MiB/s             | 208.5 MiB/s              | 67 MiB/s      | 2762 MiB/s      |
-| 9     | 31.0 MiB/s             | 208.0 MiB/s              | 64 MiB/s      | 2772 MiB/s      |
+| 1     | 65.4 MiB/s             | 207.2 MiB/s              | 167 MiB/s     | 2811 MiB/s      |
+| 6     | 31.8 MiB/s             | 223.1 MiB/s              | 67 MiB/s      | 2762 MiB/s      |
+| 9     | 31.1 MiB/s             | 229.8 MiB/s              | 64 MiB/s      | 2772 MiB/s      |
 
 The M8 gates, measured against these numbers:
-- Decompression at level 1: 192.2 MiB/s against the 187.4 MiB/s bar
-  (1/15 of zlib's 2811). Met, with a thin margin.
-- Level-1 compression: 64.9 MiB/s against the 55.7 MiB/s bar (1/3 of zlib's
+- Decompression at level 1: 207.2 MiB/s against the 187.4 MiB/s bar
+  (1/15 of zlib's 2811). Met, with a +10.5% margin.
+- Level-1 compression: 65.4 MiB/s against the 55.7 MiB/s bar (1/3 of zlib's
   167). Met.
 - Levels 6 and 9 sizes: see the size table below.
 

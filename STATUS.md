@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Step 1 done; step 2 (fast decode loop) in progress.
-- **Last done:** M8 step 2 first slice — `BitReader.ensure` now loads a whole 64-bit word per refill instead of one byte per pass. Level-1 decompress 192.2 -> 199.7 MiB/s (margin over the 187 bar now +6.7%). Targeted tests (M1, BitWriter, M3 incl. the 163 s streaming test) pass; full check.sh gate running.
-- **Next step:** M8 step 2 continued — pack the Huffman table entry into one integer and add a fast decode loop, then re-measure.
+- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Step 2 (fast decode loop) done; steps 3-5 next.
+- **Last done:** M8 step 2 — fast decode loop (`decodeFast`, `peekFillFast`/`commitFast`/`readBitsLSBFast`, `emitCopyFast`), no throws in the hot path; `Inflate.swift` split (tables to `InflateTables.swift`, 370 lines). Level-1 decompress 196 -> 207 MiB/s (+10.5% over the 187.4 gate); L6/L9 223/230. 390 fixtures, fuzz 0/5000, bad streams all pass. Pushed as `acc4cee`; PERF.md updated.
+- **Next step:** M8 step 3 — checksums (Adler-32 deferred modulo already in place; CRC-32 slicing-by-8) checked against zlib on every fixture. Then step 4 (match finder) and step 5 (release 0.2.1).
 - **Blocked on:** nothing.
 
 ## M3 notes
