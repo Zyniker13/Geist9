@@ -4,6 +4,37 @@ All notable changes to swift-deflate are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- `StreamingDeflate`, a streaming compressor (level and wrapper set at
+  creation) with `feed`, `flush`, `finish`, and `drain`, plus `Data`
+  overloads like the decoder's. `flush` ends the current block and writes
+  an empty stored block (RFC 1951 section 3.2.3), so everything fed so far
+  decodes at once. The one-shot `Deflate.deflate` is now a single feed of
+  the streaming encoder, so the two cannot drift.
+- A third benchmark data set (words drawn from a fixed vocabulary, so
+  repeats are long, overlapping, and at many distances) in both the Swift
+  and Python benchmarks.
+
+### Changed
+
+- The benchmark now reports both compression and decompression as
+  uncompressed bytes per second, so the two columns in `docs/PERF.md`
+  measure the same thing.
+- Decompression is table-driven: a primary lookup table indexed by the next
+  9 or 10 bits, second-level tables for longer codes, and a `BitReader`
+  that refills a 64-bit buffer a whole word at a time. Output is written
+  into one growing buffer. This lifts decompression from about 15 MiB/s to
+  the 190 MiB/s range on the 50 MiB data.
+- Compression levels now mean something: levels 1 to 3 take the first match
+  that is good enough and insert fewer positions, and levels 4 to 9 use
+  lazy matching, with the chain length, the lazy limit, and the nice length
+  growing by level. The per-level parameters are recorded in `docs/PERF.md`.
+
+[0.2.0]: https://github.com/Zyniker13/Geist9/releases/tag/v0.2.0
+
 ## [0.1.0] - 2026-12-11
 
 First release.

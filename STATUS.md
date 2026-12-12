@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Step 4 in progress.
-- **Last done:** M7 step 3 (lazy matching, `0347343`). Step 4 sources written: `StreamingDeflate` (buffer-and-encode; `feed`/`flush`/`finish`/`drain` + `Data` overloads), `Deflate.deflate` delegates to it, `flush()` shares one `BitWriter` with the preceding block, `gen-fixtures.py --verify` decodes committed flushed samples with Python's `zlib`.
-- **Next step:** Run the full check.sh gate, commit step 4, then step 5 (fuzz + tag).
+- **Current milestone:** M7, close the gaps for 0.2.0 (see ROADMAP.md). Step 4 done; step 5 (tag) in progress.
+- **Last done:** M7 step 4 (`fc2ac8f`): `StreamingDeflate` (buffer-and-encode; `feed`/`flush`/`finish`/`drain` + `Data` overloads), `Deflate.deflate` delegates to it, `flush()` shares one `BitWriter` with the preceding block, `gen-fixtures.py --verify` decodes committed flushed samples with Python's `zlib`. Full gate green (53/53, 390/390, 0 fuzz crashes). Release fuzz `FUZZ_COUNT=100000` on `fc2ac8f`: 100,000 iterations, 0 crashes, 3.9 s (20,185 decoded, 79,815 errored).
+- **Next step:** M7 step 5 — CHANGELOG 0.2.0 entry (written), confirm CI green on the final commit, tag `v0.2.0`, record the fuzz in STATUS, and list "Move to BITS-Freeware" under Needs the Maintainer.
 - **Blocked on:** nothing.
 
 ## M3 notes
@@ -16,7 +16,7 @@
 
 ## Needs the Maintainer
 
-- Nothing until M7 is done.
+- Move to BITS-Freeware (when 0.2.0 is tagged and CI is green on both platforms).
 
 ## Log
 
@@ -38,3 +38,4 @@
 - 2026-12-11: M7 done-when text-fixture size-parity test (`testTextFixtureSizeParity_RFC1951_Section324`): at L6/L9 our size is within 3% of zlib's (4-byte absolute floor for tiny outputs) and sizes never grow L1→L6→L9. `text-long` exact (330 = zlib 330); `text` 63 vs 60 (within floor). L1 is stronger than zlib's L1 (63 vs 78, 330 vs 600) — the requirement does not bound L1.
 - 2026-12-11: Fused per-symbol Huffman read (`b1d227d`): `BitReader.peekFill` fills the 64-bit lookahead once and `commit` shifts without refilling, so `HuffmanCode.decode` does one fill per symbol instead of the `peekBits`+`advance` double fill. End-of-stream contract unchanged. check.sh green (46/46, 390/390, 0 fuzz crashes). 50 MiB re-measure deferred to a quiet window (machine at load 6.19).
 - 2026-12-11: M7 step 3 — lazy matching for levels 4–9, greedy for 1–3; chain length, nice match, and lazy limit grow by level (per-level table in `docs/PERF.md`). Encoder sample byte-identical after regeneration (repetitive-text and random inputs already optimal under greedy). check.sh green (46/46, 390/390, 0 fuzz crashes). 50 MiB release (load 3.8, contended): compress L1 67.1 / L6 29.3 / L9 28.7; decompress L1 179.2 / L6 191.7 / L9 198.3. Sizes improved at L6/L9 (25.03 MB vs 25.45 MB). L1 decompress bar (188.2) still short — a decode-path number lazy matching does not touch; needs a quiet re-measure. Pushed as 0347343.
+- 2026-12-12: M7 step 4 — `StreamingDeflate` (buffer-and-encode; `feed`/`flush`/`finish`/`drain` + `Data` overloads), `Deflate.deflate` delegates to it so the two cannot drift, `flush()` writes an empty stored block (RFC 1951 §3.2.3) through the same `BitWriter` as the preceding block. No-flush stream is byte-identical to the one-shot call for every fixture + 1,000 seeded inputs × all levels × all wrappers (all 64 chunk sizes swept on representative inputs); flush-after-every-chunk decodes to the input with an incremental `StreamingInflate` producing every byte fed so far. `gen-fixtures.py --verify` decodes committed flushed samples (one per wrapper) with Python's `zlib`. README API guide + example test. check.sh green (53/53, 390/390, 0 fuzz crashes). Release fuzz `FUZZ_COUNT=100000` on the final commit: 100,000 iterations, 0 crashes, 3.9 s. Pushed as fc2ac8f.
