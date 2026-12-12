@@ -4,6 +4,33 @@ All notable changes to swift-deflate are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-12
+
+### Changed
+
+- Decompression is faster. The bit reader refills its 64-bit lookahead a
+  whole word at a time instead of one byte per pass, the Huffman table
+  entry is one packed integer instead of an enum, and a fast decode loop
+  runs with no `throws` and no bounds-checked writes while the input is
+  long enough, falling back to the careful loop near the ends. Level-1
+  decompression on the 50 MiB benchmark data rises from about 192 to
+  214 MiB/s.
+- CRC-32 uses slicing-by-8: eight tables, eight input bytes per pass. Its
+  throughput rises from about 600 to 2472 MiB/s; the value is unchanged.
+
+### Measured
+
+- `docs/PERF.md` records the release-mode numbers next to zlib's on the
+  50 MiB data: level-1 decompression at 213.8 MiB/s against the 187.4
+  MiB/s gate (1/15 of zlib), level-1 compression at 68.9 MiB/s against
+  the 55.7 MiB/s gate (1/3 of zlib), and levels 6 and 9 within 3% of
+  zlib's compressed size (+2.02% and +2.03%).
+- The match finder was measured, not guessed: an eight-byte match
+  comparison made it slower on this data (the matches are short), so it
+  was left byte-at-a-time. See `docs/PERF.md`.
+
+[0.2.1]: https://github.com/Zyniker13/Geist9/releases/tag/v0.2.1
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
