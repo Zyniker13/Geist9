@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). v0.2.0 was tagged with decompression at 1/90 of zlib (gate 1/15), level 1 at 1/3.9 (gate 1/3), and levels 6 and 9 at +3.72% (gate 3%); see ROADMAP M8.
-- **Last done:** M8 roadmap landed (PR #4, `8cfbe12`). Step 1 microbenchmark written (`MicroBenchmarkTests.swift`, MICRO_BENCH=1, release mode) and running on 50 MiB data.
-- **Next step:** Record the stage numbers in `docs/PERF.md` (before changing anything), then step 2 (fast decode loop).
+- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Step 1 done (microbenchmark + honest numbers); step 2 (fast decode loop) next.
+- **Last done:** M8 step 1 — `MicroBenchmarkTests.swift` (MICRO_BENCH=1, release) measuring each stage on 50 MiB data; corrected the decode stage to use the real decoder. On an idle machine: decode alone 216.7 MiB/s, end-to-end inflate 199.1 MiB/s, level-1 decompress 192.2, level-1 compress 64.9. Gates met but decompression margin is thin (192 vs 187). Sizes L6/L9 +2.02%/+2.03% (within 3%). Recorded in `docs/PERF.md` (`4f94762`).
+- **Next step:** M8 step 2 — fast decode loop to widen the decompression margin above the thin 192-vs-187.
 - **Blocked on:** nothing.
 
 ## M3 notes
