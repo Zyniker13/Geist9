@@ -76,6 +76,33 @@ decode stage needs the stream's own dynamic tables to measure (a fixed-table
 decode of a dynamic block is invalid), so its number is added once step 2
 rewrites the decode loop.
 
+### M8 step 2 and 3 results
+
+After the step-2 decode work and the step-3 CRC-32 slicing-by-8:
+- Decode alone: 216.7 MiB/s (level-1 raw stream).
+- End-to-end inflate (zlib): 199.1 MiB/s; the end-to-end benchmark reports
+  level-1 decompress at 213.8 MiB/s and level-1 compress at 68.9 MiB/s.
+- CRC-32 alone: 2471.7 MiB/s (up from 600.0), same checksum value.
+- Adler-32 alone: unchanged at ~3560 MiB/s (already deferred-modulo).
+
+### M8 step 4: the match finder, measured
+
+The step-4 plan was to compare matches eight bytes at a time and reuse the
+`head`/`prev` arrays. Measurement says neither helps on this data:
+- An eight-byte match comparison (load 8 bytes, XOR, find the first
+  differing byte) made the match finder *slower*: level 1 fell from 161 to
+  132 MiB/s and level 6 from 45 to 39. The matches on this data are short
+  (mostly 3 to 10 bytes), so the 8-byte load and the trailing-zero count
+  cost more than they save. The change was reverted; the byte-at-a-time
+  compare stays.
+- The `head`/`prev` arrays are 256 KB + 32 KB allocated once per `match`
+  call, i.e. once per encode, against 50 MiB of matching work. The
+  allocation is not a bottleneck.
+
+The match finder is therefore left as it is. Level-1 compression already
+runs at 68.9 MiB/s against the 55.7 MiB/s gate, and the levels 6 and 9
+sizes are within 3% of zlib's, so no gate depends on it.
+
 ## Per-level matcher parameters
 
 The matcher follows zlib's design. Levels 1 to 3 are greedy: they take the

@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Step 2 (fast decode loop) done; steps 3-5 next.
-- **Last done:** M8 step 2 — fast decode loop (`decodeFast`, `peekFillFast`/`commitFast`/`readBitsLSBFast`, `emitCopyFast`), no throws in the hot path; `Inflate.swift` split (tables to `InflateTables.swift`, 370 lines). Level-1 decompress 196 -> 207 MiB/s (+10.5% over the 187.4 gate); L6/L9 223/230. 390 fixtures, fuzz 0/5000, bad streams all pass. Pushed as `acc4cee`; PERF.md updated.
-- **Next step:** M8 step 3 — checksums (Adler-32 deferred modulo already in place; CRC-32 slicing-by-8) checked against zlib on every fixture. Then step 4 (match finder) and step 5 (release 0.2.1).
+- **Current milestone:** M8 (Meet the M7 gates, 0.2.1). Steps 1-3 done; step 4 measured (no change helps, reverted); step 5 (release 0.2.1) next.
+- **Last done:** M8 step 3 — CRC-32 slicing-by-8 (600 -> 2472 MiB/s, same value, 390 fixtures + probe match zlib). Step 4 measured: the 8-byte match compare regressed the match finder (161 -> 132 MiB/s L1) because matches are short, so it was reverted; head/prev allocation is once per encode, not a bottleneck. All gates met: L1 compress 68.9 (gate 56), L1 decompress 213.8 (gate 187), sizes L6/L9 +2.02%/+2.03% (gate 3%). Pushed as `0f17411`; PERF.md records the step-4 finding.
+- **Next step:** M8 step 5 — record final numbers, CHANGELOG 0.2.1, full fuzz on the final commit, tag v0.2.1 on green CI.
 - **Blocked on:** nothing.
 
 ## M3 notes
