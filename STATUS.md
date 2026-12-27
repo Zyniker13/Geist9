@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M1
-- **Last done:** frame parser and raw/RLE block decoder with XXH64 (2026-12-27).
-- **Next step:** M1, continue with compressed block support (M2).
+- **Last done:** Huffman and FSE decoder stubs for M2 (2026-12-27).
+- **Next step:** M1, continue with compressed block support; M2 will fill in the Huffman and FSE decoders.
 - **Blocked on:** nothing.
 
 ## Starting pass counts
