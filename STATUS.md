@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M1
-- **Last done:** placeholder decoders removed; compressed blocks are a clean error until M2 (2026-12-27).
-- **Next step:** M1: the checksum is XXH32 (4 bytes, truncated XXH64) per the reference; verify and fix, then decode every reference and corpus file that uses only raw/RLE blocks.
+- **Last done:** fixed the frame header descriptor parse, XXH64 (finalize offset and truncation), and the checksum comparison; 306 raw/RLE corpus frames decode and match the reference (2026-12-27).
+- **Next step:** M1: the remaining raw/RLE corpus frames and the reference files that use only raw/RLE blocks; then M2 (entropy decoding).
 - **Blocked on:** nothing.
 
 ## Starting pass counts
