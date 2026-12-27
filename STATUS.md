@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M0
-- **Last done:** fixture scripts with 48 committed fixtures and a manifest (2026-12-27).
-- **Next step:** M0 is done; move to M1 (frames, blocks, and raw content).
+- **Current milestone:** M1
+- **Last done:** frame parser and raw/RLE block decoder with XXH64 (2026-12-27).
+- **Next step:** M1, continue with compressed block support (M2).
 - **Blocked on:** nothing.
 
 ## Starting pass counts
