@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M0
-- **Last done:** vendored zstd v1.5.7 with SOURCE.md, reference build script, corpus script with 2,500 seeded frames, expected.json with 12 conformance cases, and a passing harness (2026-12-27).
-- **Next step:** M0, finish the fixture scripts and their committed output, then move to M1.
+- **Last done:** fixture scripts with 48 committed fixtures and a manifest (2026-12-27).
+- **Next step:** M0 is done; move to M1 (frames, blocks, and raw content).
 - **Blocked on:** nothing.
 
 ## Starting pass counts
