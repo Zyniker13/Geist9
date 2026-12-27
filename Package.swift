@@ -12,6 +12,12 @@ let package = Package(
     ],
     targets: [
         .target(name: "Zstd"),
-        .testTarget(name: "ZstdTests", dependencies: ["Zstd"]),
+        .testTarget(
+            name: "ZstdTests",
+            dependencies: ["Zstd"],
+            resources: [
+                .copy("Conformance"),
+            ]
+        ),
     ]
 )

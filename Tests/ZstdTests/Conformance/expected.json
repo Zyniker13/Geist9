@@ -1,0 +1,74 @@
+[
+  {
+    "file": "vendor/zstd/tests/golden-decompression/block-128k.zst",
+    "type": "decompression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-decompression/empty-block.zst",
+    "type": "decompression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-decompression/rle-first-block.zst",
+    "type": "decompression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-decompression/zeroSeq_2B.zst",
+    "type": "decompression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-decompression-errors/off0.bin.zst",
+    "type": "decompression-error",
+    "expected": "failure",
+    "reference_rc": 1
+  },
+  {
+    "file": "vendor/zstd/tests/golden-decompression-errors/truncated_huff_state.zst",
+    "type": "decompression-error",
+    "expected": "failure",
+    "reference_rc": 1
+  },
+  {
+    "file": "vendor/zstd/tests/golden-decompression-errors/zeroSeq_extraneous.zst",
+    "type": "decompression-error",
+    "expected": "failure",
+    "reference_rc": 1
+  },
+  {
+    "file": "vendor/zstd/tests/golden-compression/PR-3517-block-splitter-corruption-test",
+    "type": "compression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-compression/http",
+    "type": "compression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-compression/huffman-compressed-larger",
+    "type": "compression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-compression/large-literal-and-match-lengths",
+    "type": "compression",
+    "expected": "success",
+    "reference_rc": 0
+  },
+  {
+    "file": "vendor/zstd/tests/golden-dictionaries/http-dict-missing-symbols",
+    "type": "dictionary",
+    "expected": "success",
+    "reference_rc": 0
+  }
+]
