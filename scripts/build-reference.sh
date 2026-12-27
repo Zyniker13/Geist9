@@ -16,17 +16,19 @@ mkdir -p "$OUT"
 VENDOR="$(pwd)/vendor/zstd"
 NCPU="$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
 
-# Build the zstd command-line tool.
-make -C "$VENDOR/programs" -j"$NCPU" zstd >/dev/null
+# Build the zstd command-line tool. ZSTD_NO_ASM=1 so the build does not
+# depend on an assembler (the runners may lack one for the .S files).
+make -C "$VENDOR/programs" -j"$NCPU" ZSTD_NO_ASM=1 zstd >/dev/null
 
 # Build the decodecorpus test tool. decodecorpus.c includes the library's
 # zstd_compress.c directly, so the library sources must NOT also be compiled
 # and linked, or every symbol is duplicated. But decodecorpus.c also calls
 # ZSTD_updateTree, which lives in zstd_opt.c and is not included, so
-# zstd_opt.c is compiled and linked alongside. Build it directly with the
-# compiler.
+# zstd_opt.c is compiled and linked alongside. The asm decompressor is
+# disabled (ZSTD_DISABLE_ASM) so the build does not depend on an assembler.
+# Build it directly with the compiler.
 CC="${CC:-cc}"
-"$CC" -O2 -DZDICT_STATIC_LINKING_ONLY \
+"$CC" -O2 -DZDICT_STATIC_LINKING_ONLY -DZSTD_DISABLE_ASM \
     -I"$VENDOR/lib" -I"$VENDOR/lib/common" -I"$VENDOR/lib/compress" \
     -I"$VENDOR/lib/decompress" -I"$VENDOR/lib/legacy" -I"$VENDOR/lib/dictBuilder" \
     -I"$VENDOR/lib/deprecated" -I"$VENDOR/programs" -I"$VENDOR/tests" \
