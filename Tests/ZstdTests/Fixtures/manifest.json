@@ -1,0 +1,274 @@
+[
+  {
+    "fixture": "all-zero.L1.zst",
+    "input": "Fixtures/inputs/all-zero",
+    "inputSize": 204800,
+    "size": 30
+  },
+  {
+    "fixture": "all-zero.L19.zst",
+    "input": "Fixtures/inputs/all-zero",
+    "inputSize": 204800,
+    "size": 29
+  },
+  {
+    "fixture": "all-zero.L3.zst",
+    "input": "Fixtures/inputs/all-zero",
+    "inputSize": 204800,
+    "size": 30
+  },
+  {
+    "fixture": "all-zero.L9.zst",
+    "input": "Fixtures/inputs/all-zero",
+    "inputSize": 204800,
+    "size": 29
+  },
+  {
+    "fixture": "binary.L1.zst",
+    "input": "Fixtures/inputs/binary",
+    "inputSize": 65536,
+    "size": 65550
+  },
+  {
+    "fixture": "binary.L19.zst",
+    "input": "Fixtures/inputs/binary",
+    "inputSize": 65536,
+    "size": 65550
+  },
+  {
+    "fixture": "binary.L3.zst",
+    "input": "Fixtures/inputs/binary",
+    "inputSize": 65536,
+    "size": 65550
+  },
+  {
+    "fixture": "binary.L9.zst",
+    "input": "Fixtures/inputs/binary",
+    "inputSize": 65536,
+    "size": 65550
+  },
+  {
+    "fixture": "empty.L1.zst",
+    "input": "Fixtures/inputs/empty",
+    "inputSize": 0,
+    "size": 13
+  },
+  {
+    "fixture": "empty.L19.zst",
+    "input": "Fixtures/inputs/empty",
+    "inputSize": 0,
+    "size": 13
+  },
+  {
+    "fixture": "empty.L3.zst",
+    "input": "Fixtures/inputs/empty",
+    "inputSize": 0,
+    "size": 13
+  },
+  {
+    "fixture": "empty.L9.zst",
+    "input": "Fixtures/inputs/empty",
+    "inputSize": 0,
+    "size": 13
+  },
+  {
+    "fixture": "one-byte.L1.zst",
+    "input": "Fixtures/inputs/one-byte",
+    "inputSize": 1,
+    "size": 14
+  },
+  {
+    "fixture": "one-byte.L19.zst",
+    "input": "Fixtures/inputs/one-byte",
+    "inputSize": 1,
+    "size": 14
+  },
+  {
+    "fixture": "one-byte.L3.zst",
+    "input": "Fixtures/inputs/one-byte",
+    "inputSize": 1,
+    "size": 14
+  },
+  {
+    "fixture": "one-byte.L9.zst",
+    "input": "Fixtures/inputs/one-byte",
+    "inputSize": 1,
+    "size": 14
+  },
+  {
+    "fixture": "random.L1.zst",
+    "input": "Fixtures/inputs/random",
+    "inputSize": 100000,
+    "size": 100016
+  },
+  {
+    "fixture": "random.L19.zst",
+    "input": "Fixtures/inputs/random",
+    "inputSize": 100000,
+    "size": 100016
+  },
+  {
+    "fixture": "random.L3.zst",
+    "input": "Fixtures/inputs/random",
+    "inputSize": 100000,
+    "size": 100016
+  },
+  {
+    "fixture": "random.L9.zst",
+    "input": "Fixtures/inputs/random",
+    "inputSize": 100000,
+    "size": 100016
+  },
+  {
+    "fixture": "repetitive.L1.zst",
+    "input": "Fixtures/inputs/repetitive",
+    "inputSize": 5000,
+    "size": 32
+  },
+  {
+    "fixture": "repetitive.L19.zst",
+    "input": "Fixtures/inputs/repetitive",
+    "inputSize": 5000,
+    "size": 32
+  },
+  {
+    "fixture": "repetitive.L3.checksum.zst",
+    "size": 32
+  },
+  {
+    "fixture": "repetitive.L3.long.zst",
+    "size": 32
+  },
+  {
+    "fixture": "repetitive.L3.no-csize.zst",
+    "size": 31
+  },
+  {
+    "fixture": "repetitive.L3.zst",
+    "input": "Fixtures/inputs/repetitive",
+    "inputSize": 5000,
+    "size": 32
+  },
+  {
+    "fixture": "repetitive.L9.zst",
+    "input": "Fixtures/inputs/repetitive",
+    "inputSize": 5000,
+    "size": 32
+  },
+  {
+    "fixture": "text-131071.L1.zst",
+    "input": "Fixtures/inputs/text-131071",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131071.L19.zst",
+    "input": "Fixtures/inputs/text-131071",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131071.L3.zst",
+    "input": "Fixtures/inputs/text-131071",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131071.L9.zst",
+    "input": "Fixtures/inputs/text-131071",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131072.L1.zst",
+    "input": "Fixtures/inputs/text-131072",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131072.L19.zst",
+    "input": "Fixtures/inputs/text-131072",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131072.L3.zst",
+    "input": "Fixtures/inputs/text-131072",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131072.L9.zst",
+    "input": "Fixtures/inputs/text-131072",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131073.L1.zst",
+    "input": "Fixtures/inputs/text-131073",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131073.L19.zst",
+    "input": "Fixtures/inputs/text-131073",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131073.L3.zst",
+    "input": "Fixtures/inputs/text-131073",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-131073.L9.zst",
+    "input": "Fixtures/inputs/text-131073",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text-skip.zst",
+    "size": 110
+  },
+  {
+    "fixture": "text.L1.zst",
+    "input": "Fixtures/inputs/text",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text.L19.zst",
+    "input": "Fixtures/inputs/text",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text.L3.checksum.zst",
+    "size": 68
+  },
+  {
+    "fixture": "text.L3.long.zst",
+    "size": 68
+  },
+  {
+    "fixture": "text.L3.no-csize.zst",
+    "size": 67
+  },
+  {
+    "fixture": "text.L3.zst",
+    "input": "Fixtures/inputs/text",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text.L9.zst",
+    "input": "Fixtures/inputs/text",
+    "inputSize": 9000,
+    "size": 68
+  },
+  {
+    "fixture": "text.multi.zst",
+    "size": 136
+  }
+]
