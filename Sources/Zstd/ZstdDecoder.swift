@@ -1,3 +1,4 @@
+import Foundation
 /// Zstandard frame parser and decoder for raw and RLE blocks.
 ///
 /// This is the foundation for M1: it parses the frame header, handles
@@ -82,7 +83,7 @@ public struct ZstdDecoder {
         var checksumFlag: Bool = false
         var reservedBit: Bool = false
         var dictionaryIdFlag: Int = 0
-        var frameContentSizeFlag: Bool = false
+        var frameContentSizeFlag: Int = 0
         var singleSegment: Bool = false
         var windowSize: Int = 0
         var dictionaryId: UInt32 = 0
@@ -110,20 +111,25 @@ public struct ZstdDecoder {
         }
         position += 3
 
-        // Parse the frame header descriptor.
+        // Parse the frame header descriptor. The bits are:
+        // - bits 0-1: dictionary ID size code (0, 1, 2, or 4 bytes)
+        // - bit 2: content checksum flag
+        // - bit 3: reserved, must be zero
+        // - bit 5: single segment flag
+        // - bits 6-7: frame content size code (0, 1, 2, or 8 bytes, with
+        //   special rules when the single segment flag is set)
         guard position < data.count else {
             throw ZstdError.truncated
         }
         let headerByte = data[position]
         position += 1
 
-        descriptor.checkFlag = (headerByte & 0x04) != 0
-        descriptor.dictionaryIdFlag = Int((headerByte & 0x03))
-        descriptor.frameContentSizeFlag = (headerByte & 0x08) != 0
-        descriptor.singleSegment = (headerByte & 0x20) != 0
-        descriptor.reservedBit = (headerByte & 0x10) != 0
+        descriptor.checkFlag = ((headerByte >> 2) & 1) != 0
+        descriptor.dictionaryIdFlag = Int(headerByte & 0x03)
+        descriptor.singleSegment = ((headerByte >> 5) & 1) != 0
+        descriptor.frameContentSizeFlag = Int(headerByte >> 6)
 
-        if descriptor.reservedBit {
+        if (headerByte & 0x08) != 0 {
             throw ZstdError.reservedBitSet
         }
 
@@ -138,37 +144,77 @@ public struct ZstdDecoder {
             }
             let windowByte = data[position]
             position += 1
-            let exponent = Int(windowByte & 0x0F)
-            let mantissa = Int((windowByte >> 4) & 0x0F)
-            windowSize = (1 << exponent) + ((1 << exponent) / 8) * mantissa
+            // The window log is (windowByte >> 3) + ZSTD_WINDOWLOG_ABSOLUTEMIN,
+            // and the mantissa is windowByte & 7. The reference computes:
+            // windowSize = (1 << windowLog) + ((1 << windowLog) >> 3) * mantissa.
+            let windowLog = Int(windowByte >> 3) + 10
+            let mantissa = Int(windowByte & 7)
+            let base: UInt64 = 1 << windowLog
+            windowSize = Int(base + (base >> 3) * UInt64(mantissa))
         }
 
-        // Parse the dictionary ID if present.
-        if descriptor.dictionaryIdFlag > 0 {
-            guard position + descriptor.dictionaryIdFlag <= data.count else {
+        // Parse the dictionary ID if present. The size code is 0, 1, 2, or 4.
+        let dictSizes = [0, 1, 2, 4]
+        let dictSize = dictSizes[descriptor.dictionaryIdFlag]
+        if dictSize > 0 {
+            guard position + dictSize <= data.count else {
                 throw ZstdError.truncated
             }
             var dictId: UInt32 = 0
-            for i in 0..<descriptor.dictionaryIdFlag {
+            for i in 0..<dictSize {
                 dictId |= UInt32(data[position + i]) << (8 * i)
             }
             descriptor.dictionaryId = dictId
-            position += descriptor.dictionaryIdFlag
+            position += dictSize
         }
 
-        // Parse the frame content size if present.
-        if descriptor.frameContentSizeFlag {
-            guard position + 8 <= data.count else {
-                throw ZstdError.truncated
+        // Parse the frame content size. The code is in bits 6-7. When the
+        // single segment flag is set, code 0 means a 1-byte content size.
+        // Otherwise code 0 means no content size, 1 means 2 bytes (plus 256),
+        // 2 means 4 bytes, and 3 means 8 bytes.
+        if descriptor.singleSegment {
+            // Single segment: the content size is always present.
+            let code = descriptor.frameContentSizeFlag
+            if code == 0 {
+                guard position + 1 <= data.count else {
+                    throw ZstdError.truncated
+                }
+                descriptor.frameContentSize = UInt64(data[position])
+                position += 1
+            } else {
+                let sizes = [0, 2, 4, 8]
+                let size = sizes[code]
+                guard position + size <= data.count else {
+                    throw ZstdError.truncated
+                }
+                var contentSize: UInt64 = 0
+                for i in 0..<size {
+                    contentSize |= UInt64(data[position + i]) << (8 * i)
+                }
+                descriptor.frameContentSize = contentSize
+                position += size
             }
-            var size: UInt64 = 0
-            for i in 0..<8 {
-                size |= UInt64(data[position + i]) << (8 * i)
-            }
-            descriptor.frameContentSize = size
-            position += 8
-            if descriptor.singleSegment {
-                windowSize = Int(size)
+            windowSize = Int(descriptor.frameContentSize)
+        } else {
+            let code = descriptor.frameContentSizeFlag
+            if code == 0 {
+                // No frame content size.
+                descriptor.frameContentSize = 0
+            } else {
+                let sizes = [0, 2, 4, 8]
+                let size = sizes[code]
+                guard position + size <= data.count else {
+                    throw ZstdError.truncated
+                }
+                var contentSize: UInt64 = 0
+                for i in 0..<size {
+                    contentSize |= UInt64(data[position + i]) << (8 * i)
+                }
+                if code == 1 {
+                    contentSize += 256
+                }
+                descriptor.frameContentSize = contentSize
+                position += size
             }
         }
     }
@@ -255,7 +301,11 @@ public struct ZstdDecoder {
         position += 4
 
         let computedChecksum = XXH64.hash(output)
-        guard UInt32(computedChecksum) == storedChecksum else {
+        // The reference truncates the 64-bit hash to 32 bits with a C cast,
+        // which wraps. UInt32(UInt64) traps when the value exceeds UInt32.max,
+        // so truncate with wrapping arithmetic instead.
+        let truncated = UInt32(truncatingIfNeeded: computedChecksum)
+        guard truncated == storedChecksum else {
             throw ZstdError.checksumMismatch
         }
     }

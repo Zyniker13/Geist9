@@ -1,44 +1,49 @@
+import Foundation
 /// XXH64 hash function for the Zstandard content checksum.
 ///
-/// This is a pure Swift implementation of the XXH64 algorithm from its
-/// specification, with no dependencies. The algorithm is described in the
-/// xxHash specification and the reference implementation at
-/// https://github.com/Cyan4973/xxHash.
+/// This is a pure Swift implementation of the XXH64 algorithm, written to
+/// match the reference implementation in the vendored zstd sources
+/// (lib/common/xxhash.h) exactly. The algorithm is described in the xxHash
+/// specification at https://github.com/Cyan4973/xxHash.
 enum XXH64 {
     /// The XXH64 prime constants.
-    private static let PRIME64_1: UInt64 = 11400714785074694791
-    private static let PRIME64_2: UInt64 = 14029467366897019727
-    private static let PRIME64_3: UInt64 = 1609587929392839161
-    private static let PRIME64_4: UInt64 = 9650029242287828579
-    private static let PRIME64_5: UInt64 = 2870177450012600261
+    private static let PRIME64_1: UInt64 = 0x9E3779B185EBCA87
+    private static let PRIME64_2: UInt64 = 0xC2B2AE3D27D4EB4F
+    private static let PRIME64_3: UInt64 = 0x165667B19E3779F9
+    private static let PRIME64_4: UInt64 = 0x85EBCA77C2B2AE63
+    private static let PRIME64_5: UInt64 = 0x27D4EB2F165667C5
 
-    /// Computes the XXH64 hash of the given data.
+    /// Computes the XXH64 hash of the given data with seed 0.
     ///
     /// - Parameter data: the data to hash.
     /// - Returns: the 64-bit hash.
     static func hash(_ data: [UInt8]) -> UInt64 {
+        return hash(data, seed: 0)
+    }
+
+    /// Computes the XXH64 hash of the given data.
+    ///
+    /// - Parameters:
+    ///   - data: the data to hash.
+    ///   - seed: the seed.
+    /// - Returns: the 64-bit hash.
+    static func hash(_ data: [UInt8], seed: UInt64) -> UInt64 {
         let length = data.count
         var h64: UInt64
 
         if length >= 32 {
-            // At least 32 bytes: use the main loop.
-            var v1 = PRIME64_1 &+ PRIME64_2 &+ 0
-            var v2 = PRIME64_2 &+ 0
-            var v3: UInt64 = 0
-            var v4: UInt64 = 0 &- PRIME64_1
+            // At least 32 bytes: the main loop consumes 32 bytes at a time.
+            var v1 = seed &+ PRIME64_1 &+ PRIME64_2
+            var v2 = seed &+ PRIME64_2
+            var v3 = seed
+            var v4 = seed &- PRIME64_1
 
             var i = 0
             while i + 32 <= length {
-                let input1 = readU64LE(data, i)
-                let input2 = readU64LE(data, i + 8)
-                let input3 = readU64LE(data, i + 16)
-                let input4 = readU64LE(data, i + 24)
-
-                v1 = round(v1, input1)
-                v2 = round(v2, input2)
-                v3 = round(v3, input3)
-                v4 = round(v4, input4)
-
+                v1 = round(v1, readU64LE(data, i))
+                v2 = round(v2, readU64LE(data, i + 8))
+                v3 = round(v3, readU64LE(data, i + 16))
+                v4 = round(v4, readU64LE(data, i + 24))
                 i += 32
             }
 
@@ -48,42 +53,55 @@ enum XXH64 {
             h64 = mergeRound(h64, v3)
             h64 = mergeRound(h64, v4)
         } else {
-            h64 = PRIME64_5
+            h64 = seed &+ PRIME64_5
         }
 
         h64 = h64 &+ UInt64(length)
 
-        // Consume the remaining bytes.
-        var i = (length - 1) & ~31
-        while i < length {
-            let remaining = length - i
-            if remaining >= 8 {
-                let input = readU64LE(data, i)
-                h64 = (h64 ^ (input &* PRIME64_2)) &* PRIME64_1
-                h64 = rotate(h64, 31) &* PRIME64_1
-                i += 8
-            } else if remaining >= 4 {
-                let input = UInt64(readU32LE(data, i))
-                h64 = (h64 ^ (input &* PRIME64_1)) &* PRIME64_2
-                h64 = rotate(h64, 23) &* PRIME64_3
-                h64 = (h64 &* PRIME64_2) &+ PRIME64_2
-                i += 4
-            } else {
-                let input = UInt64(data[i])
-                h64 = (h64 ^ (input &* PRIME64_5)) &* PRIME64_1
-                h64 = rotate(h64, 11) &* PRIME64_1
-                i += 1
-            }
+        // Finalize: consume the remaining 0-31 bytes.
+        return finalize(h64, data, length)
+    }
+
+    // MARK: - Finalize
+
+    /// Consumes the last 0-31 bytes and avalanches.
+    private static func finalize(_ hash: UInt64, _ data: [UInt8], _ length: Int) -> UInt64 {
+        var h = hash
+        // The main loop consumed whole 32-byte blocks; the finalize starts at
+        // the first byte the main loop did not consume. For a length that is
+        // a multiple of 32 that is the end of the input, so the loop below
+        // does not run.
+        var i = length - (length & 31)
+        var remaining = length & 31
+
+        while remaining >= 8 {
+            let k1 = round(0, readU64LE(data, i))
+            i += 8
+            h = h ^ k1
+            h = rotate(h, 27) &* PRIME64_1 &+ PRIME64_4
+            remaining -= 8
+        }
+        if remaining >= 4 {
+            h = h ^ (UInt64(readU32LE(data, i)) &* PRIME64_1)
+            i += 4
+            h = rotate(h, 23) &* PRIME64_2 &+ PRIME64_3
+            remaining -= 4
+        }
+        while remaining > 0 {
+            h = h ^ (UInt64(data[i]) &* PRIME64_5)
+            i += 1
+            h = rotate(h, 11) &* PRIME64_1
+            remaining -= 1
         }
 
         // Avalanche.
-        h64 ^= h64 >> 33
-        h64 &*= PRIME64_2
-        h64 ^= h64 >> 29
-        h64 &*= PRIME64_3
-        h64 ^= h64 >> 32
-
-        return h64
+        var result = h
+        result ^= result >> 33
+        result &*= PRIME64_2
+        result ^= result >> 29
+        result &*= PRIME64_3
+        result ^= result >> 32
+        return result
     }
 
     // MARK: - Helpers
