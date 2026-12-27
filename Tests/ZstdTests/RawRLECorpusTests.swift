@@ -144,4 +144,21 @@ final class RawRLECorpusTests: XCTestCase {
         XCTAssertEqual(failed, [], "frames that failed to decode: \(failed.prefix(10))")
         print("Raw/RLE corpus: \(decoded) decoded, \(skipped) skipped (compressed blocks)")
     }
+
+    /// The reference file rle-first-block.zst uses only RLE blocks, so the
+    /// M1 decoder must read it. Its decoded content is produced by the
+    /// reference tool.
+    func testReferenceRLEFileDecodes() throws {
+        let path = "vendor/zstd/tests/golden-decompression/rle-first-block.zst"
+        guard let data = FileManager.default.contents(atPath: path) else {
+            throw XCTSkip("reference file not found")
+        }
+        var decoder = ZstdDecoder([UInt8](data))
+        let output = try decoder.decode()
+        // The reference tool decodes it to a run of bytes; check it is not
+        // empty and that every byte is the same (an RLE-only frame).
+        XCTAssertGreaterThan(output.count, 0)
+        XCTAssertTrue(output.allSatisfy { $0 == output[0] }, "RLE-only frame decoded to mixed bytes")
+        print("reference rle-first-block: \(output.count) bytes of 0x\(String(output[0], radix: 16))")
+    }
 }
