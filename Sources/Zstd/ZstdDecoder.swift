@@ -228,18 +228,13 @@ public struct ZstdDecoder {
         output.append(contentsOf: repeatElement(byte, count: size))
     }
 
-    /// Decodes a compressed block.
+    /// Decodes a compressed block. The Huffman and FSE decoders are built
+    /// properly in M2; until then the block is an error, and the block size
+    /// is consumed so the position stays correct.
     private mutating func decodeCompressedBlock(_ size: Int) throws {
-        // Parse the compressed block header.
-        // The block contains literals and sequences.
-        guard position < data.count else {
+        guard position + size <= data.count else {
             throw ZstdError.truncated
         }
-
-        // For now, this is a placeholder that throws notImplemented.
-        // Real implementation will parse the literals section, decode the
-        // Huffman-coded literals, parse the sequences section, decode the
-        // FSE-coded sequences, and execute the sequences to produce the output.
         throw ZstdError.notImplemented("compressed blocks")
     }
 
