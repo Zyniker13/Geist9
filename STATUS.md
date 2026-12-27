@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M1
-- **Last done:** Huffman and FSE decoder stubs for M2 (2026-12-27).
-- **Next step:** M1, continue with compressed block support; M2 will fill in the Huffman and FSE decoders.
+- **Last done:** placeholder decoders removed; compressed blocks are a clean error until M2 (2026-12-27).
+- **Next step:** M1: the checksum is XXH32 (4 bytes, truncated XXH64) per the reference; verify and fix, then decode every reference and corpus file that uses only raw/RLE blocks.
 - **Blocked on:** nothing.
 
 ## Starting pass counts
