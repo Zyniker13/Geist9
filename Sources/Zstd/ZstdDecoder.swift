@@ -337,5 +337,6 @@ public enum ZstdError: Error, Equatable {
     case reservedBitSet
     case invalidBlockType(Int)
     case checksumMismatch
+    case invalidHuffmanWeight(Int)
     case notImplemented(String)
 }
