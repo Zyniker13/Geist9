@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M1
-- **Last done:** the RLE-only reference file (rle-first-block.zst, 1 MiB) decodes and matches the reference tool (2026-12-27).
-- **Next step:** M1 is met: section-named tests cover the frame header, blocks, skippable frames, and checksum, and every raw/RLE reference and corpus file decodes. Move to M2 (entropy decoding: Huffman literals, FSE tables, sequences, dictionaries).
+- **Current milestone:** M2
+- **Last done:** bit reader, Huffman table builder, and literals section parser (2026-12-28).
+- **Next step:** M2: Huffman tree description and weights, FSE sequence tables, sequence execution, repeat offsets, dictionaries.
 - **Blocked on:** nothing.
 
 ## Starting pass counts
