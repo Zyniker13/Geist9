@@ -338,5 +338,7 @@ public enum ZstdError: Error, Equatable {
     case invalidBlockType(Int)
     case checksumMismatch
     case invalidHuffmanWeight(Int)
+    case invalidOffset(Int)
+    case offsetPastWindow(Int, Int)
     case notImplemented(String)
 }
