@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M2
-- **Last done:** bit reader, Huffman table builder, and literals section parser (2026-12-28).
-- **Next step:** M2: Huffman tree description and weights, FSE sequence tables, sequence execution, repeat offsets, dictionaries.
+- **Last done:** sequence executor and dictionary loader added (2026-12-28).
+- **Next step:** M2: wire the M2 pieces into the compressed-block decoder so real frames decode, then the error files and bad-frames.json.
 - **Blocked on:** nothing.
 
 ## Starting pass counts
